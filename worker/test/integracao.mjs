@@ -70,7 +70,7 @@ try {
   if (DEBUG) console.log("DEBUG total:", r.s, JSON.stringify(r.d));
   ok(r.s === 200 && r.d.totalCentavos === 0, "total inicial é zero");
 
-  r = await api("/api/pix", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ valor: 2 }) });
+  r = await api("/api/pix", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ valor: 0.5 }) });
   ok(r.s === 400, "rejeita valor abaixo do mínimo");
 
   r = await api("/api/pix", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ valor: 150.5, nome: "Tia <b>Ana</b>", mensagem: "Felicidades" }) });

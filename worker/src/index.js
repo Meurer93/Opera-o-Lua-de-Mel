@@ -24,7 +24,7 @@ const EFI_URLS = {
   producao: "https://pix.api.efipay.com.br",
   homologacao: "https://pix-h.api.efipay.com.br",
 };
-const MIN_CENTAVOS = 500; // R$ 5,00
+const MIN_CENTAVOS = 100; // R$ 1,00
 const MAX_CENTAVOS = 5_000_000; // R$ 50.000,00
 const EXPIRACAO_S = 1800; // 30 min
 const MAX_COBRANCAS_POR_IP_10MIN = 6;
@@ -269,7 +269,7 @@ async function rotaCriarPix(req, env, ctx) {
   try { body = await req.json(); } catch (_) { return json({ erro: "json_invalido" }, 400); }
   const centavos = Math.round(Number(body?.valor) * 100);
   if (!Number.isFinite(centavos) || centavos < MIN_CENTAVOS || centavos > MAX_CENTAVOS)
-    return json({ erro: "valor_invalido", mensagem: "Escolha um valor entre R$ 5 e R$ 50.000." }, 400);
+    return json({ erro: "valor_invalido", mensagem: "Escolha um valor entre R$ 1 e R$ 50.000." }, 400);
 
   const ip = req.headers.get("CF-Connecting-IP") || "0.0.0.0";
   const ipHash = (await sha256Hex(`${ip}|${env.WEBHOOK_HMAC || "lua"}`)).slice(0, 32);

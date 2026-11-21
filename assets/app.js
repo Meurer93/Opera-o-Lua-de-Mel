@@ -282,7 +282,7 @@
   $("#pix-gerar").onclick = async () => {
     erroPix("");
     const valor = Math.round(valorEscolhido * 100) / 100;
-    if (!(valor >= 5)) return erroPix("O valor mínimo é R$ 5,00.");
+    if (!(valor >= 1)) return erroPix("O valor mínimo é R$ 1,00.");
     if (valor > 50000) return erroPix("O valor máximo é R$ 50.000,00.");
     if (!API || pixPronto === false) return erroPix("O Pix automático está sendo configurado. Volte em breve! ♡");
     const btn = $("#pix-gerar"); btn.disabled = true; btn.textContent = "Gerando Pix…";
