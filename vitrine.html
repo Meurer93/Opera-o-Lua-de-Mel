@@ -51,6 +51,9 @@
 .qr img{width:100%;display:block}
 .cta{font:400 4.2vmin/1.05 "Great Vibes",cursive;color:var(--vinho)}
 .cta2{font:700 1.9vmin/1.3 "Nunito Sans";color:var(--verde);max-width:30ch}
+.vivo{font:700 1.5vmin "Nunito Sans";color:#8a7d6c;display:flex;align-items:center;gap:.6vmin}
+.vivo:before{content:"";width:1vmin;height:1vmin;border-radius:50%;background:#5b8a3a}
+.vivo.off:before{background:#c0392b}
 .total{font:700 2vmin "Nunito Sans";color:#6c6253}
 .ticker{position:absolute;left:0;right:0;bottom:0;z-index:5;background:#65283Bee;color:var(--marfim);font:700 2.2vmin "Nunito Sans";padding:1vmin 3vmin;white-space:nowrap;overflow:hidden}
 .ticker span{display:inline-block;padding-left:100%;animation:passa 40s linear infinite}
@@ -89,6 +92,7 @@
     <div class="cta">Aponte a câmera ♡</div>
     <div class="cta2">e faça parte da nossa viagem de lua de mel</div>
     <div class="total" id="total">Arrecadado: R$ 0 de R$ 50.000</div>
+    <div class="vivo" id="vivo">conectando…</div>
   </aside>
 </div>
 <script src="assets/config.js?v=10"></script>
@@ -136,14 +140,29 @@
     c.style.left = posCarro(frac) + "%";
     setTimeout(() => palco.classList.remove("andando"), 4500);
   }
+  // busca com tempo limite (internet do carro cai e a requisição não pode ficar presa)
+  async function buscar(url, ms = 8000) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+    try { return await fetch(url, { cache: "no-store", signal: ctl.signal }); } finally { clearTimeout(t); }
+  }
+  let ultimaOk = 0;
+  function marcarVivo(ok) {
+    const v = $("#vivo");
+    if (ok) { ultimaOk = Date.now(); v.className = "vivo"; v.textContent = "atualizado às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
+    else if (Date.now() - ultimaOk > 90000) { v.className = "vivo off"; v.textContent = "sem conexão — tentando de novo"; }
+  }
   async function atualizarTotal() {
     if (sim !== null) { total = Math.min(META, Math.max(0, Number(sim) || 0)); render(); return; }
-    try { const r = await fetch(API + "/api/total", { cache: "no-store" }); if (r.ok) { total = Math.min(META, Number((await r.json()).total) || 0); render(); } } catch (_) {}
+    try {
+      const r = await buscar(API + "/api/total");
+      if (!r.ok) throw new Error(r.status);
+      total = Math.min(META, Number((await r.json()).total) || 0); render(); marcarVivo(true);
+    } catch (_) { marcarVivo(false); }
   }
   async function atualizarMural() {
     let frases = ["Cada contribuição faz o nosso carrinho avançar ♡", "Do piquenique em Itapema até a Nova Zelândia: 20 destinos, uma estrada", "Ao contribuir, deixe seu nome e um recado no nosso mural de carinho"];
     try {
-      const r = await fetch(API + "/api/mural", { cache: "no-store" });
+      const r = await buscar(API + "/api/mural");
       if (r.ok) { const m = (await r.json()).mensagens || []; frases = frases.concat(m.slice(0, 15).map((x) => `“${x.mensagem || "♡"}” — ${x.nome}`)); }
     } catch (_) {}
     $("#ticker-txt").textContent = frases.join("      ✦      ");
@@ -151,13 +170,31 @@
   // Tela sempre acesa e tela cheia ao tocar
   let wake = null;
   async function manterAcesa() { try { if ("wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); } catch (_) {} }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { manterAcesa(); atualizarTotal(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { manterAcesa(); atualizarTotal(); verificarVersao(); } });
+  window.addEventListener("online", () => { atualizarTotal(); atualizarMural(); });
+  window.addEventListener("pageshow", () => atualizarTotal());
+
+  // Recarrega a página inteira quando há versão nova do site (visual novo) e, por segurança, a cada 20 min.
+  let versao = null;
+  async function verificarVersao() {
+    try {
+      const r = await buscar(location.pathname + "?v=" + Date.now(), 8000);
+      const v = r.headers.get("etag") || r.headers.get("last-modified") || String((await r.text()).length);
+      if (versao && v && v !== versao && navigator.onLine) location.reload();
+      versao = v;
+    } catch (_) {}
+  }
+  const inicio = Date.now();
+  setInterval(() => { if (navigator.onLine && Date.now() - inicio > 20 * 60000) location.reload(); }, 60000);
+  setInterval(verificarVersao, 5 * 60000);
+  // vigia: se o relógio do navegador foi pausado e a última atualização está velha, busca já
+  setInterval(() => { if (Date.now() - ultimaOk > 45000) atualizarTotal(); }, 10000);
   $("#tela").addEventListener("click", async () => {
     try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (_) {}
     $("#dica").hidden = true; manterAcesa();
   });
 
-  render(); atualizarTotal().then(dirigir); atualizarMural(); manterAcesa();
+  render(); atualizarTotal().then(dirigir); atualizarMural(); manterAcesa(); verificarVersao();
   setInterval(atualizarTotal, 30000);
   setInterval(atualizarMural, 300000);
   setInterval(dirigir, 20000);
