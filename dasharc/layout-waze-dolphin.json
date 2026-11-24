@@ -1,0 +1,43 @@
+{
+ "v": 2,
+ "kitVersion": "1.3.0",
+ "cols": 24,
+ "rows": 12,
+ "palette": { "scheme": "black_blue" },
+ "items": [
+  { "id": "p1", "type": "desktop", "x": 0, "y": 0, "w": 24, "h": 12, "parent": "", "cfg": { "wallpaper": "night", "apps": false } },
+  { "id": "waze", "type": "appwindow", "x": 0, "y": 0, "w": 16, "h": 10, "parent": "p1", "cfg": { "package": "com.waze", "dpi": 70 } },
+  { "id": "busca", "type": "quickbar", "x": 0, "y": 10, "w": 4, "h": 2, "parent": "p1", "cfg": {} },
+  { "id": "apps", "type": "appfold", "x": 4, "y": 10, "w": 12, "h": 2, "parent": "p1", "cfg": {} },
+  { "id": "musica", "type": "media", "x": 16, "y": 0, "w": 8, "h": 3, "parent": "p1", "cfg": {} },
+  { "id": "bat", "type": "value", "x": 16, "y": 3, "w": 4, "h": 2, "parent": "p1", "cfg": { "key": "battery.soc_pct", "extra": "range.ev_km" } },
+  { "id": "vel", "type": "value", "x": 20, "y": 3, "w": 4, "h": 2, "parent": "p1", "cfg": { "key": "vehicle.speed_kph", "extra": "gear.current" } },
+  { "id": "giro", "type": "carousel", "x": 16, "y": 5, "w": 8, "h": 2, "parent": "p1", "cfg": { "keys": ["climate.temperature.outside", "energy.instant_kwh_100km", "trip.current_mileage_km", "trip.current_time_h", "battery.aux_voltage_v"], "seconds": 5, "style": "value" } },
+  { "id": "fav1", "type": "app", "x": 16, "y": 7, "w": 2, "h": 2, "parent": "p1", "cfg": { "package": "com.spotify.music" } },
+  { "id": "fav2", "type": "app", "x": 18, "y": 7, "w": 2, "h": 2, "parent": "p1", "cfg": { "package": "com.whatsapp" } },
+  { "id": "fav3", "type": "app", "x": 20, "y": 7, "w": 2, "h": 2, "parent": "p1", "cfg": { "package": "com.google.android.youtube" } },
+  { "id": "fav4", "type": "menu", "x": 22, "y": 7, "w": 2, "h": 2, "parent": "p1", "cfg": { "page": "recordings" } },
+  { "id": "consumo", "type": "consumption_chart", "x": 16, "y": 9, "w": 8, "h": 3, "parent": "p1", "cfg": {} },
+
+  { "id": "p2", "type": "desktop", "x": 0, "y": 0, "w": 24, "h": 12, "parent": "", "pg": 1, "cfg": { "wallpaper": "night", "apps": false } },
+  { "id": "carro", "type": "stage", "x": 0, "y": 0, "w": 12, "h": 8, "parent": "p2", "cfg": { "hid": ["sounds", "skins"] } },
+  { "id": "pneus", "type": "tyrecard", "x": 12, "y": 0, "w": 6, "h": 5, "parent": "p2", "cfg": {} },
+  { "id": "carga", "type": "gauge", "x": 18, "y": 0, "w": 6, "h": 5, "parent": "p2", "cfg": { "key": "battery.soc_pct" } },
+  { "id": "dados", "type": "carousel", "x": 12, "y": 5, "w": 12, "h": 3, "parent": "p2", "cfg": { "keys": ["range.ev_km", "battery.soh_pct", "battery.aux_voltage_v", "climate.temperature.driver", "climate.temperature.outside", "pm25.inside", "vehicle.odometer_km", "energy.last50km_kwh_100km"], "seconds": 4, "style": "gauge" } },
+  { "id": "consumo2", "type": "consumption_chart", "x": 0, "y": 8, "w": 8, "h": 4, "parent": "p2", "cfg": {} },
+  { "id": "sentinela", "type": "menu", "x": 8, "y": 8, "w": 4, "h": 2, "parent": "p2", "cfg": { "page": "sentinel" } },
+  { "id": "dashcam", "type": "menu", "x": 8, "y": 10, "w": 4, "h": 2, "parent": "p2", "cfg": { "page": "dashcam" } },
+  { "id": "telem", "type": "menu", "x": 12, "y": 8, "w": 4, "h": 2, "parent": "p2", "cfg": { "page": "telemetry" } },
+  { "id": "viagens", "type": "menu", "x": 16, "y": 8, "w": 4, "h": 2, "parent": "p2", "cfg": { "page": "trips" } },
+  { "id": "layouts", "type": "menu", "x": 20, "y": 8, "w": 4, "h": 2, "parent": "p2", "cfg": { "page": "hub:launcher" } },
+  { "id": "fila", "type": "appstrip", "x": 12, "y": 10, "w": 12, "h": 2, "parent": "p2", "cfg": {} }
+ ],
+ "automations": [
+  { "name": "Painel ao estacionar", "description": "Em P, a tela inicial vai para a página 2 (painel do carro).",
+    "events": [ { "type": "state", "signal": "gear.current", "to": 1 } ],
+    "steps": [ { "type": "action", "command": "launcher.page", "args": { "id": "2" } } ] },
+  { "name": "Waze ao engatar D", "description": "Em D, volta para a página 1, com o Waze.",
+    "events": [ { "type": "state", "signal": "gear.current", "to": 4 } ],
+    "steps": [ { "type": "action", "command": "launcher.page", "args": { "id": "1" } } ] }
+ ]
+}
