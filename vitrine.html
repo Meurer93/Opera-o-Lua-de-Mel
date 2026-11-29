@@ -51,6 +51,8 @@
 .qr img{width:100%;display:block}
 .cta{font:400 4.2vmin/1.05 "Great Vibes",cursive;color:var(--vinho)}
 .cta2{font:700 1.9vmin/1.3 "Nunito Sans";color:var(--verde);max-width:30ch}
+.musica{width:100%;max-width:420px}
+.musica iframe{width:100%;height:80px;border:0;border-radius:12px;display:block}
 .vivo{font:700 1.5vmin "Nunito Sans";color:#8a7d6c;display:flex;align-items:center;gap:.6vmin}
 .vivo:before{content:"";width:1vmin;height:1vmin;border-radius:50%;background:#5b8a3a}
 .vivo.off:before{background:#c0392b}
@@ -93,6 +95,7 @@
     <div class="cta2">e faça parte da nossa viagem de lua de mel</div>
     <div class="total" id="total">Arrecadado: R$ 0 de R$ 50.000</div>
     <div class="vivo" id="vivo">conectando…</div>
+    <div class="musica" id="musica" hidden></div>
   </aside>
 </div>
 <script src="assets/config.js?v=10"></script>
@@ -180,12 +183,14 @@
     try {
       const r = await buscar(location.pathname + "?v=" + Date.now(), 8000);
       const v = r.headers.get("etag") || r.headers.get("last-modified") || String((await r.text()).length);
-      if (versao && v && v !== versao && navigator.onLine) location.reload();
+      if (versao && v && v !== versao && navigator.onLine && !comMusica) location.reload();
       versao = v;
     } catch (_) {}
   }
   const inicio = Date.now();
-  setInterval(() => { if (navigator.onLine && Date.now() - inicio > 20 * 60000) location.reload(); }, 60000);
+  // com música tocando, não recarrega a página (cortaria o som); o total continua atualizando
+  const comMusica = new URLSearchParams(location.search).has("spotify");
+  setInterval(() => { if (!comMusica && navigator.onLine && Date.now() - inicio > 20 * 60000) location.reload(); }, 60000);
   setInterval(verificarVersao, 5 * 60000);
   // vigia: se o relógio do navegador foi pausado e a última atualização está velha, busca já
   setInterval(() => { if (Date.now() - ultimaOk > 45000) atualizarTotal(); }, 10000);
@@ -194,6 +199,17 @@
     $("#dica").hidden = true; manterAcesa();
   });
 
+  // Música opcional: /vitrine?spotify=<link da playlist, álbum ou faixa do Spotify>
+  (function musica() {
+    const v = new URLSearchParams(location.search).get("spotify"); if (!v) return;
+    const m = String(v).match(/(playlist|album|track|show|episode)[/:]([A-Za-z0-9]{10,40})/);
+    if (!m) return;
+    const box = $("#musica");
+    const f = document.createElement("iframe");
+    f.src = `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator&theme=0`;
+    f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"; f.loading = "lazy"; f.title = "Música da vitrine";
+    box.appendChild(f); box.hidden = false;
+  })();
   render(); atualizarTotal().then(dirigir); atualizarMural(); manterAcesa(); verificarVersao();
   setInterval(atualizarTotal, 30000);
   setInterval(atualizarMural, 300000);
