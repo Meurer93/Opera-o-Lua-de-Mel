@@ -33,7 +33,7 @@ a{color:var(--vinho)}
 .ramo.id{bottom:-12px;right:-14px;transform:rotate(-90deg) scaleX(-1)}
 @media(min-width:560px){.convite{padding:70px 56px 56px}.ramo{width:190px;height:190px}}
 
-.mono{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;border:1px solid var(--ouro);display:grid;place-items:center;
+.mono{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;border:1px solid var(--ouro);display:flex;align-items:center;justify-content:center;
   font:400 30px/1 var(--f-script);color:var(--vinho);background:var(--marfim);white-space:nowrap}
 .bencao{font:500 italic 19px/1.4 var(--f-titulo);color:var(--salvia-esc);margin:0 0 14px}
 .noivos{font:400 clamp(46px,13vw,68px)/1.05 var(--f-script);color:var(--vinho);margin:0 0 12px;font-weight:400}
