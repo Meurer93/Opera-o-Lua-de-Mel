@@ -184,3 +184,5 @@ a{color:var(--vinho)}
 .mod-card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;background:#eee}
 .mod-card .acoes{margin:0;gap:6px}
 .mod-card .btn{flex:1;min-height:40px;padding:6px 10px}
+.agradecimento{padding-top:36px}
+.titulo-peq{font:600 22px var(--f-titulo);color:var(--salvia-esc);margin:0 0 4px}

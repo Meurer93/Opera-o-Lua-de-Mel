@@ -8,6 +8,7 @@
   let editando = false;  // formulário aberto
   let pessoas = [];
   let criancas = 0;
+  let verConvite = false; // na tela de "não vou", o convite fica recolhido
 
   const ramos = `<img class="ramo se" src="assets/ui/ramo-salvia.svg" alt=""><img class="ramo id" src="assets/ui/ramo-salvia.svg" alt="">`;
 
@@ -112,13 +113,27 @@
   }
 
   function blocoRecusado() {
-    return `<section class="bloco">
+    const ev = d.evento;
+    const zap = contato(`Olá, ${ev.noivos}! Aqui é da ${d.familia}. Mudamos de ideia e gostaríamos de ir ao casamento.`);
+    const podeVoltar = d.teto > 0 && d.pode_confirmar;
+    return `<section class="bloco agradecimento">
+      <div class="mono" aria-hidden="true">${iniciais(ev.noivos)}</div>
       <h2>Sentiremos sua falta</h2>
-      <p class="sub">Obrigado por nos avisar. Se quiser, você ainda pode deixar um presente e uma mensagem — vamos guardar com muito carinho.</p>
-      ${d.pedido_pendente ? `<p class="aviso ok">Seu pedido foi enviado aos noivos.</p>` : ""}
-      ${d.teto > 0 && d.pode_confirmar ? `<div class="acoes"><button class="btn sec peq" type="button" id="btn-editar">Confirmar presença</button></div>`
-        : `<div class="acoes"><button class="btn sec peq" type="button" id="btn-pedido">Mudei de ideia — quero ir</button></div>`}
-      ${linksFinais()}
+      <p class="sub">Obrigado por nos avisar com carinho, ${esc(d.familia)}.<br>Vocês estarão no nosso coração no dia ${esc(C.dataExtenso(ev.data))}.</p>
+      <p class="pessoal" style="margin-bottom:18px">Se quiserem, ainda podem nos deixar um presente e uma mensagem — vamos guardar cada palavra e gravar um vídeo de agradecimento.</p>
+      ${d.pedido_pendente ? `<p class="aviso ok">Seu pedido para voltar foi enviado aos noivos. Assim que aprovarem, é só abrir este link de novo.</p>` : ""}
+      <div class="links-finais">
+        <a class="btn verde" href="presentes.html?c=${encodeURIComponent(codigo)}">🎁 Lista de presentes</a>
+        <a class="btn sec" href="./">✈️ Operação Lua de Mel</a>
+      </div>
+      <div class="divisor">❦</div>
+      <h3 class="titulo-peq">Mudou de ideia?</h3>
+      <p class="sub" style="margin-bottom:10px">${podeVoltar ? "Os noivos liberaram seu convite de novo — é só confirmar." : "Como os lugares na igreja são contados, fale com os noivos para reabrir o seu convite."}</p>
+      <div class="acoes" style="margin-top:0">
+        ${podeVoltar ? `<button class="btn peq" type="button" id="btn-editar">Confirmar presença</button>`
+          : `${d.pedido_pendente ? "" : `<button class="btn sec peq" type="button" id="btn-pedido">Pedir para voltar</button>`}${zap ? `<a class="btn sec peq" href="${esc(zap)}" target="_blank" rel="noopener">💬 Falar com os noivos</a>` : ""}`}
+      </div>
+      <div class="acoes"><button class="btn link" type="button" id="btn-ver-convite">${verConvite ? "Ocultar data e local" : "Ver data e local do casamento"}</button></div>
     </section>`;
   }
 
@@ -138,7 +153,9 @@
     else if (d.status === "recusado") bloco = blocoRecusado();
     else if (!d.pode_confirmar) bloco = blocoPrazo();
     else bloco = blocoForm();
-    app.innerHTML = cartao() + bloco + `<p class="rodape">Com amor, ${esc(d.evento.noivos)} · <a href="./">operacaoluademel.com</a></p>`;
+    const recusado = !editando && d.status === "recusado";
+    const cart = recusado ? (verConvite ? cartao() : "") : cartao();
+    app.innerHTML = (recusado ? bloco + cart : cart + bloco) + `<p class="rodape">Com amor, ${esc(d.evento.noivos)} · <a href="./">operacaoluademel.com</a></p>`;
     ligar();
   }
 
@@ -172,6 +189,8 @@
     const ed = $("#btn-editar");
     if (ed) ed.onclick = () => { editando = true; pessoas = d.pessoas.length ? [...d.pessoas] : [""]; criancas = d.criancas; render(); };
     const pd = $("#btn-pedido"); if (pd) pd.onclick = abrirPedido;
+    const vc = $("#btn-ver-convite");
+    if (vc) vc.onclick = () => { verConvite = !verConvite; render(); if (verConvite) $(".convite").scrollIntoView({ behavior: "smooth" }); };
   }
 
   async function confirmar(ev) {
@@ -194,12 +213,17 @@
   }
 
   async function recusar() {
-    const msg = d.status === "confirmado"
-      ? "Tem certeza de que deseja cancelar a presença de todos deste convite? Para voltar depois, será preciso falar com os noivos."
-      : "Confirmar que não poderão comparecer? Sentiremos sua falta.";
-    if (!confirm(msg)) return;
-    try { await C.post(`/api/convite/${codigo}/responder`, { acao: "recusar" }); editando = false; await carregar(); }
-    catch (e) { alert(e.message); }
+    const conf = d.status === "confirmado";
+    const ok = await C.confirmar(conf
+      ? { titulo: "Cancelar presença?", texto: "A presença de todos deste convite será cancelada e os lugares liberados. Para voltar depois, será preciso falar com os noivos.", sim: "Sim, cancelar presença", nao: "Manter minha presença", perigo: true }
+      : { titulo: "Não poderá comparecer?", texto: "Vamos avisar os noivos. Você ainda poderá ver o convite, deixar um presente e falar com eles se mudar de ideia.", sim: "Confirmar que não irei", nao: "Voltar", perigo: true });
+    if (!ok) return;
+    try {
+      await C.post(`/api/convite/${codigo}/responder`, { acao: "recusar" });
+      editando = false; verConvite = false;
+      await carregar();
+      scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { alert(e.message); }
   }
 
   function abrirPedido() {

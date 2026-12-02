@@ -143,7 +143,7 @@
     const p = e.target.closest("[data-pix]");
     if (p) return pix(d.itens.find((i) => i.id === +p.dataset.pix));
     const c = e.target.closest("[data-cancelar]");
-    if (c && confirm("Cancelar esta reserva? O presente volta para a lista.")) {
+    if (c && await C.confirmar({ titulo: "Cancelar esta reserva?", texto: "O presente volta para a lista e outra pessoa poderá escolhê-lo.", sim: "Cancelar reserva", nao: "Manter", perigo: true })) {
       try { await C.post("/api/presentes/cancelar", { c: codigo, id: +c.dataset.cancelar }); await carregar(); } catch (err) { alert(err.message); }
     }
   });

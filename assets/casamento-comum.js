@@ -48,6 +48,19 @@
       if (f) setTimeout(() => f.focus(), 50);
       return m;
     },
+    /** Confirmação elegante (substitui o confirm() nativo do navegador). */
+    confirmar({ titulo, texto, sim = "Confirmar", nao = "Voltar", perigo = false }) {
+      return new Promise((resolve) => {
+        let resp = false;
+        const m = C.modal(`<h3>${C.esc(titulo)}</h3>${texto ? `<p style="color:var(--suave);margin:0 0 18px">${C.esc(texto)}</p>` : ""}
+          <div class="acoes" style="flex-direction:column;align-items:stretch;margin-top:6px">
+            <button class="btn${perigo ? "" : " verde"}" type="button" data-r="1">${C.esc(sim)}</button>
+            <button class="btn sec" type="button" data-r="0">${C.esc(nao)}</button></div>`);
+        m.addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (b) { resp = b.dataset.r === "1"; m.fechar(); } });
+        setTimeout(() => m.querySelector("[data-r=\"0\"]").focus(), 60);
+        m.addEventListener("fechado", () => resolve(resp));
+      });
+    },
     async copiar(texto, botao) {
       try { await navigator.clipboard.writeText(texto); }
       catch (_) { const t = document.createElement("textarea"); t.value = texto; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
