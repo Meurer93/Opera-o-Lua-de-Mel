@@ -20,6 +20,8 @@
  *   EFI_BASE_URL        (somente testes locais) substitui a URL da Efí
  */
 
+import { rotaCasamento, posPagamento } from "./casamento.js";
+
 const EFI_URLS = {
   producao: "https://pix.api.efipay.com.br",
   homologacao: "https://pix-h.api.efipay.com.br",
@@ -58,7 +60,7 @@ function corsHeaders(req, env) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "content-type, authorization",
+    "Access-Control-Allow-Headers": "content-type, authorization, x-nome, x-codigo, x-consentimento",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -220,7 +222,10 @@ async function aplicarCobranca(env, cob, origem) {
   await env.DB.batch(stmts);
   const depois = await env.DB.prepare("SELECT COUNT(*) AS n FROM pagamentos WHERE txid = ?").bind(cob.txid).first();
   novos = (depois?.n || 0) - (antes?.n || 0);
-  if (novos > 0) await registrarEvento(env, "pagamento_confirmado", { txid: cob.txid, origem, novos });
+  if (novos > 0) {
+    await registrarEvento(env, "pagamento_confirmado", { txid: cob.txid, origem, novos });
+    try { await posPagamento(env, cob.txid); } catch (e) { await registrarEvento(env, "erro_pos_pagamento", { txid: cob.txid, msg: e.message }); }
+  }
   return { status: cob.status, novos };
 }
 
@@ -231,7 +236,9 @@ async function verificarTxid(env, txid, origem) {
 
 async function totalArrecadado(env) {
   const p = await env.DB.prepare(
-    "SELECT COALESCE(SUM(valor_centavos - devolvido_centavos),0) AS c, COUNT(*) AS n FROM pagamentos"
+    `SELECT COALESCE(SUM(p.valor_centavos - p.devolvido_centavos),0) AS c, COUNT(*) AS n
+       FROM pagamentos p LEFT JOIN cobrancas c ON c.txid = p.txid
+      WHERE COALESCE(c.tipo, 'lua') = 'lua'`
   ).first();
   const a = await env.DB.prepare("SELECT COALESCE(SUM(valor_centavos),0) AS c FROM ajustes").first();
   return { centavos: (p?.c || 0) + (a?.c || 0), pagamentos: p?.n || 0 };
@@ -243,7 +250,7 @@ async function rotaMural(env) {
   const r = await env.DB.prepare(
     `SELECT c.nome, c.mensagem, MIN(p.horario) AS horario
        FROM cobrancas c JOIN pagamentos p ON p.txid = c.txid
-      WHERE c.publico = 1 AND c.oculto = 0 AND c.nome IS NOT NULL AND TRIM(c.nome) <> ''
+      WHERE c.publico = 1 AND c.oculto = 0 AND c.tipo = 'lua' AND c.nome IS NOT NULL AND TRIM(c.nome) <> ''
         AND (p.valor_centavos - p.devolvido_centavos) > 0
       GROUP BY c.txid ORDER BY horario DESC LIMIT 300`
   ).all();
@@ -263,6 +270,20 @@ async function rotaTotal(env) {
   );
 }
 
+async function hashIp(req, env) {
+  const ip = req.headers.get("CF-Connecting-IP") || "0.0.0.0";
+  return (await sha256Hex(`${ip}|${env.WEBHOOK_HMAC || "lua"}`)).slice(0, 32);
+}
+
+/** Limite de cobranças Pix por IP (vale para estrada e presentes). Devolve Response 429 ou null. */
+async function limiteIp(req, env) {
+  const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM cobrancas WHERE ip_hash = ? AND criado_em > ?").bind(await hashIp(req, env), desde).first();
+  if ((rec?.n || 0) >= (Number(env.PIX_POR_IP_10MIN) || MAX_COBRANCAS_POR_IP_10MIN))
+    return json({ erro: "muitas_tentativas", mensagem: "Muitas cobranças em pouco tempo. Tente de novo em alguns minutos." }, 429);
+  return null;
+}
+
 async function rotaCriarPix(req, env, ctx) {
   if (!efiConfigurada(env)) return json({ erro: "pix_nao_configurado", mensagem: "O Pix ainda está sendo configurado. Volte em breve! ♡" }, 503);
   let body;
@@ -271,12 +292,9 @@ async function rotaCriarPix(req, env, ctx) {
   if (!Number.isFinite(centavos) || centavos < MIN_CENTAVOS || centavos > MAX_CENTAVOS)
     return json({ erro: "valor_invalido", mensagem: "Escolha um valor entre R$ 1 e R$ 50.000." }, 400);
 
-  const ip = req.headers.get("CF-Connecting-IP") || "0.0.0.0";
-  const ipHash = (await sha256Hex(`${ip}|${env.WEBHOOK_HMAC || "lua"}`)).slice(0, 32);
-  const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM cobrancas WHERE ip_hash = ? AND criado_em > ?").bind(ipHash, desde).first();
-  if ((rec?.n || 0) >= MAX_COBRANCAS_POR_IP_10MIN)
-    return json({ erro: "muitas_tentativas", mensagem: "Muitas cobranças em pouco tempo. Tente de novo em alguns minutos." }, 429);
+  const lim = await limiteIp(req, env);
+  if (lim) return lim;
+  const ipHash = await hashIp(req, env);
 
   const txid = crypto.randomUUID().replace(/-/g, ""); // 32 caracteres [a-f0-9] (regra Efí: 26–35 alfanuméricos)
   const nome = limparTexto(body?.nome, 60);
@@ -368,7 +386,7 @@ async function rotaAdmin(req, env, url) {
   if (p === "/api/admin/pagamentos" && req.method === "GET") {
     const pag = await env.DB.prepare(
       `SELECT p.e2eid, p.txid, p.valor_centavos, p.devolvido_centavos, p.horario, p.origem, c.nome, c.mensagem, c.publico, c.oculto
-       FROM pagamentos p LEFT JOIN cobrancas c ON c.txid = p.txid ORDER BY p.horario DESC LIMIT 500`
+       FROM pagamentos p LEFT JOIN cobrancas c ON c.txid = p.txid WHERE COALESCE(c.tipo, 'lua') = 'lua' ORDER BY p.horario DESC LIMIT 500`
     ).all();
     const aj = await env.DB.prepare("SELECT * FROM ajustes ORDER BY id DESC").all();
     return json({ total: await totalArrecadado(env), pagamentos: pag.results, ajustes: aj.results });
@@ -463,8 +481,9 @@ export default {
       else if (p === "/api/pix" && req.method === "POST") res = await rotaCriarPix(req, env, ctx);
       else if (p.startsWith("/api/pix/") && req.method === "GET") res = await rotaStatusPix(env, p.slice(9), ctx);
       else if (p.startsWith("/api/webhook/efi") && req.method === "POST") return await rotaWebhook(req, env, ctx);
-      else if (p.startsWith("/api/admin/")) res = await rotaAdmin(req, env, url);
+      else if (p.startsWith("/api/admin/") && !p.startsWith("/api/admin/casamento/")) res = await rotaAdmin(req, env, url);
       else if (p === "/api/saude") res = await rotaSaude(env);
+      else if (p.startsWith("/api/") && (res = await rotaCasamento(req, env, ctx, H, p))) { /* casamento */ }
       else if (!p.startsWith("/api/")) return servirSite(req, url);
       else res = json({ erro: "nao_encontrado" }, 404);
     } catch (e) {
@@ -479,6 +498,9 @@ export default {
     ctx.waitUntil(conciliar(env, 26));
   },
 };
+
+// Utilidades entregues ao módulo do casamento.
+const H = { json, efi, efiConfigurada, limparTexto, agoraISO, sha256Hex, registrarEvento, centavosParaReais, iguaisTempoConstante, admin, limiteIp, ipHash: hashIp };
 
 // exportado para testes
 export const _internals = { reaisParaCentavos, centavosParaReais, iguaisTempoConstante, aplicarCobranca, conciliar };

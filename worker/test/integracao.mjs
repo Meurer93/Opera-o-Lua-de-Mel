@@ -54,13 +54,15 @@ const api = (p, init = {}) => fetch(`http://127.0.0.1:${API_PORT}${p}`, init).th
 
 await new Promise((r) => mock.listen(MOCK_PORT, r));
 const persist = mkdtempSync(join(tmpdir(), "lua-d1-"));
-const vars = { EFI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, EFI_CLIENT_ID: "cid", EFI_CLIENT_SECRET: "csecret", EFI_PIX_KEY: CHAVE, WEBHOOK_HMAC: "segredo-hmac", ADMIN_TOKEN: "adm", EFI_WEBHOOK_IPS: "" };
+const vars = { EFI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, EFI_CLIENT_ID: "cid", EFI_CLIENT_SECRET: "csecret", EFI_PIX_KEY: CHAVE, WEBHOOK_HMAC: "segredo-hmac", ADMIN_TOKEN: "adm", EFI_WEBHOOK_IPS: "", PIX_POR_IP_10MIN: "100" };
 writeFileSync(".dev.vars", Object.entries(vars).map(([k, v]) => `${k}=${v}`).join("\n"));
 
 // Cópia da configuração sem o certificado mTLS (que só existe no Cloudflare real).
-writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, ""));
+writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, "") +
+  '\n[[r2_buckets]]\nbinding = "FOTOS"\nbucket_name = "fotos-teste"\n\n[[send_email]]\nname = "EMAIL"\n');
 const run = (args) => new Promise((res, rej) => { const p = spawn("npx", ["wrangler", ...args], { stdio: "inherit" }); p.on("exit", (c) => (c ? rej(new Error("falhou " + args.join(" "))) : res())); });
 await run(["d1", "execute", "lua-de-mel", "--config", "wrangler.test.toml", "--local", "--persist-to", persist, "--file", "schema.sql"]);
+await run(["d1", "execute", "lua-de-mel", "--config", "wrangler.test.toml", "--local", "--persist-to", persist, "--file", "casamento.sql"]);
 const dev = spawn("npx", ["wrangler", "dev", "--config", "wrangler.test.toml", "--port", String(API_PORT), "--persist-to", persist, "--test-scheduled"], { stdio: ["ignore", "pipe", "pipe"], detached: true });
 let log = ""; dev.stdout.on("data", (d) => (log += d)); dev.stderr.on("data", (d) => (log += d));
 for (let i = 0; i < 90; i++) { try { if ((await api("/api/saude")).s === 200) break; } catch {} await new Promise((r) => setTimeout(r, 1000)); }
@@ -146,6 +148,124 @@ try {
   r = await api("/api/admin/ajuste", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ valor: 300, descricao: "Presente em dinheiro na festa" }) });
   ok(r.s === 200 && r.d.total.centavos === 136050, "ajuste manual soma no total");
   ok(tokenCalls === 1, `token OAuth reutilizado (chamadas: ${tokenCalls})`);
+
+  // ================= CASAMENTO =================
+  const A = { Authorization: "Bearer adm", "content-type": "application/json" };
+  const post = (p, b, h = { "content-type": "application/json" }) => api(p, { method: "POST", headers: h, body: JSON.stringify(b) });
+  r = await post("/api/admin/casamento/convite", { familia: "Família Silva", tipo: "padrao" }, { "content-type": "application/json" });
+  ok(r.s === 401, "criar convite exige senha do casal");
+  r = await post("/api/admin/casamento/convite", { familia: "Família Silva", tipo: "padrao", papel: "convidado", mensagem: "ignorada" }, A);
+  const cod = r.d.codigo;
+  ok(r.s === 200 && /^[A-HJ-NP-Z2-9]{8}$/.test(cod), "casal gera convite com código");
+  r = await api(`/api/convite/${cod}`);
+  ok(r.s === 200 && r.d.teto === 4 && r.d.status === "pendente" && r.d.mensagem === null && r.d.prazo === "2027-04-05", "convite padrão: 4 lugares, prazo 05/04, sem mensagem personalizada para convidado comum");
+  ok(!("emails" in r.d.evento) && !("envio_endereco" in r.d.evento) && r.d.evento.horario === "", "página do convite não expõe e-mails; horário vazio para teste");
+  r = await api(`/api/convite/ZZZZZZZZ`);
+  ok(r.s === 404, "código inexistente dá 404");
+  r = await api("/api/admin/casamento/resumo", { headers: A });
+  ok(r.d.lotacao.ocupado === 11 && r.d.lotacao.pendentes === 4 && r.d.lotacao.staff === 7, "lotação: staff 7 + 4 reservados do pendente = 11");
+
+  const resp = (b) => post(`/api/convite/${cod}/responder`, b);
+  r = await resp({ acao: "confirmar", pessoas: ["A", "B", "C", "D", "E"] });
+  ok(r.s === 409 && /fale com os noivos/.test(r.d.mensagem), "5ª pessoa: pede cordialmente para falar com os noivos");
+  r = await resp({ acao: "confirmar", pessoas: ["Ana Silva", "João Silva"], criancas: 1 });
+  ok(r.s === 200 && r.d.teto === 2, "confirma 2 pessoas + 1 criança de colo");
+  r = await api("/api/admin/casamento/resumo", { headers: A });
+  ok(r.d.lotacao.confirmados === 2 && r.d.lotacao.criancas === 1 && r.d.lotacao.ocupado === 9, "assentos liberados ao confirmar menos; criança de colo não ocupa assento");
+  r = await resp({ acao: "confirmar", pessoas: ["Ana Silva", "João Silva", "Pedro"] });
+  ok(r.s === 409, "depois de confirmar 2, incluir a 3ª exige pedido ao casal");
+  r = await resp({ acao: "confirmar", pessoas: ["Ana Silva", "Maria Silva"] });
+  ok(r.s === 200, "substituir pessoa é permitido");
+  r = await post(`/api/convite/${cod}/pedido`, { quantidade: 4, motivo: "Filhos vão" });
+  ok(r.s === 200 && (await api(`/api/convite/${cod}`)).d.pedido_pendente === 4, "família pede 4 lugares");
+  r = await api("/api/admin/casamento/resumo", { headers: A });
+  const ped = r.d.pedidos[0];
+  r = await post("/api/admin/casamento/pedido", { id: ped.id, aprovar: true }, A);
+  ok(r.s === 200 && (await api(`/api/convite/${cod}`)).d.teto === 4, "casal aprova o pedido");
+  r = await resp({ acao: "confirmar", pessoas: ["Ana Silva", "Maria Silva", "Pedro", "Lia"] });
+  ok(r.s === 200, "família completa os 4 após aprovação");
+  r = await resp({ acao: "recusar" });
+  r = await api(`/api/convite/${cod}`);
+  ok(r.d.status === "recusado" && r.d.teto === 0, "cancelar presença libera todos os assentos");
+
+  r = await post("/api/admin/casamento/evento", { lotacao: 12, horario: "10h", emails: "a@b.com" }, A);
+  r = await post("/api/admin/casamento/convite", { familia: "Família Grande", tipo: "grande" }, A);
+  ok(r.s === 409 && r.d.livres === 5, "bloqueia convite que ultrapassa a lotação (staff 7 + 7 > 12)");
+  r = await post("/api/admin/casamento/convite", { familia: "Família Grande", tipo: "grande", forcar: true, papel: "padrinhos", mensagem: "Queridos padrinhos" }, A);
+  const codG = r.d.codigo;
+  r = await api(`/api/convite/${codG}`);
+  ok(r.d.teto === 7 && r.d.mensagem === "Queridos padrinhos" && r.d.evento.horario === "10h", "forçar emite mesmo assim; padrinhos têm mensagem personalizada; horário editável");
+  await post("/api/admin/casamento/evento", { lotacao: 100, horario: "" }, A);
+
+  // ---- presentes
+  r = await post("/api/admin/casamento/item", { nome: "Jogo de toalhas", cor: "Verde", valor: "200", cotas: 1, link: "https://produto.mercadolivre.com.br/x" }, A);
+  const itC = r.d.id;
+  r = await post("/api/admin/casamento/item", { nome: "Geladeira", voltagem: "220V", valor: "1000", cotas: 10 }, A);
+  const itK = r.d.id;
+  r = await api(`/api/presentes?c=XXXXXXXX`);
+  ok(r.s === 404, "lista de presentes exige link de convite");
+  r = await api(`/api/presentes?c=${cod}`);
+  ok(r.s === 200 && r.d.itens.length === 2 && r.d.itens.find((i) => i.id === itK).valor_cota === 10000, "lista mostra itens e valor da cota (R$ 100)");
+  r = await post("/api/presentes/reservar", { c: cod, item_id: itK });
+  ok(r.s === 400, "item por cotas não pode ser reservado (só Pix)");
+  r = await post("/api/presentes/reservar", { c: cod, item_id: itC, entrega: "envio", mensagem: "Com carinho" });
+  ok(r.s === 200 && /88201-570/.test(r.d.envio_endereco), "reserva item comum e mostra endereço ao escolher envio");
+  r = await post("/api/presentes/reservar", { c: codG, item_id: itC });
+  ok(r.s === 409, "item já reservado não pode ser escolhido de novo");
+  r = await post("/api/presentes/pix", { c: codG, item_id: itC });
+  ok(r.s === 409, "nem pago por Pix");
+  r = await api(`/api/presentes?c=${codG}`);
+  ok(r.d.itens.find((i) => i.id === itC).cotas_livres === 0 && !JSON.stringify(r.d).includes("Família Silva"), "outros veem só 'já escolhido', sem saber quem");
+  r = await post("/api/presentes/pix", { c: codG, item_id: itK, cotas: 3, nome: "Tio Beto", mensagem: "Para a geladeira!" });
+  const txP = r.d.txid;
+  ok(r.s === 200 && cobs.get(txP).valor.original === "300.00", "Pix de 3 cotas = R$ 300");
+  r = await post("/api/presentes/pix", { c: cod, item_id: itK, cotas: 8 });
+  ok(r.s === 409, "cotas pendentes ficam seguras (8 > 7 livres)");
+  const totalAntes = (await api("/api/total")).d.totalCentavos;
+  pagar(txP, "E0000PRESENTE01", "300.00");
+  r = await api(`/api/pix/${txP}`);
+  ok(r.d.pago === true, "Pix do presente confirmado pela API");
+  ok((await api("/api/total")).d.totalCentavos === totalAntes, "dinheiro do presente NÃO entra na estrada");
+  ok(!(await api("/api/mural")).d.mensagens.some((m) => m.nome === "Tio Beto"), "presente não aparece no mural da estrada");
+  r = await api("/api/admin/casamento/presentes", { headers: A });
+  ok(r.d.total_pix_centavos === 30000 && r.d.escolhas.some((e) => e.status === "pago" && e.familia === "Família Grande" && e.mensagem === "Para a geladeira!"), "painel mostra quem deu o quê, mensagem e total separado");
+  r = await api("/api/admin/pagamentos", { headers: A });
+  ok(!r.d.pagamentos.some((p) => p.txid === txP), "painel da estrada não lista Pix de presente");
+  r = await post("/api/presentes/cancelar", { c: codG, id: 1 });
+  ok(r.s === 400, "família não cancela reserva de outra");
+  r = await post("/api/presentes/cancelar", { c: cod, id: 1 });
+  ok(r.s === 200 && (await api(`/api/presentes?c=${codG}`)).d.itens.find((i) => i.id === itC).cotas_livres === 1, "cancelar reserva devolve item à lista");
+
+  // ---- fotos
+  const jpg = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 255, 217]);
+  const foto = (h = {}) => fetch(`http://127.0.0.1:${API_PORT}/api/fotos`, { method: "POST", headers: { "content-type": "image/jpeg", "x-consentimento": "1", "x-nome": encodeURIComponent("Prima Júlia"), ...h }, body: jpg }).then(async (x) => ({ s: x.status, d: await x.json() }));
+  r = await foto();
+  ok(r.s === 403, "envio de fotos fechado antes do dia");
+  await post("/api/admin/casamento/evento", { fotos_teste: true }, A);
+  r = await foto({ "x-consentimento": "0" });
+  ok(r.s === 400, "foto sem consentimento LGPD é recusada");
+  r = await foto();
+  const fid = r.d.id;
+  ok(r.s === 200 && fid, "convidado envia foto (modo teste)");
+  ok((await api("/api/fotos/mural")).d.fotos.length === 0, "foto não aparece antes da moderação");
+  r = await fetch(`http://127.0.0.1:${API_PORT}/api/fotos/arquivo/${fid}`);
+  ok(r.status === 401, "arquivo de foto pendente não é público");
+  r = await post("/api/admin/casamento/moderacao", {}, A);
+  const senhaMod = r.d.senha;
+  const M = { Authorization: "Bearer " + senhaMod, "content-type": "application/json" };
+  r = await api("/api/moderacao/fotos", { headers: { Authorization: "Bearer errada" } });
+  ok(r.s === 401, "moderação exige senha");
+  r = await api("/api/moderacao/fotos", { headers: M });
+  ok(r.s === 200 && r.d.fotos.length === 1 && r.d.fotos[0].nome === "Prima Júlia", "moderador vê fotos pendentes");
+  r = await api("/api/admin/casamento/resumo", { headers: M });
+  ok(r.s === 401, "senha do moderador não abre o painel do casal");
+  r = await post("/api/moderacao/decidir", { id: fid, status: "aprovada" }, M);
+  ok(r.d.ok && (await api("/api/fotos/mural")).d.fotos.length === 1, "foto aprovada vai para o mural");
+  r = await fetch(`http://127.0.0.1:${API_PORT}/api/fotos/arquivo/${fid}`);
+  ok(r.status === 200 && (await r.arrayBuffer()).byteLength === jpg.length, "foto aprovada é servida publicamente");
+  r = await api("/api/admin/eventos", { headers: A });
+  const errosEmail = r.d.filter((e) => e.tipo === "erro_email");
+  ok(errosEmail.length === 0, "avisos por e-mail montados sem erro" + (errosEmail[0] ? ": " + errosEmail[0].detalhe : ""));
 } finally {
   try { process.kill(-dev.pid, "SIGTERM"); } catch { dev.kill("SIGTERM"); }
   rmSync("wrangler.test.toml", { force: true }); rmSync(".dev.vars", { force: true });

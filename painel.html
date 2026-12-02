@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Great+Vibes&family=Nunito+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/estilo.css?v=10">
-<link rel="stylesheet" href="assets/painel.css?v=1">
+<link rel="stylesheet" href="assets/painel.css?v=2">
 </head>
 <body>
 <header class="topo">
@@ -35,6 +35,18 @@
 
   <!-- painel -->
   <section id="tela-painel" hidden>
+    <nav class="abas" id="abas" role="tablist" aria-label="Seções do painel">
+      <button type="button" role="tab" data-aba="lua" aria-selected="true">✈️ Lua de Mel</button>
+      <button type="button" role="tab" data-aba="convites" aria-selected="false">💌 Convites</button>
+      <button type="button" role="tab" data-aba="presentes" aria-selected="false">🎁 Presentes</button>
+      <button type="button" role="tab" data-aba="fotos" aria-selected="false">📷 Fotos</button>
+      <button type="button" role="tab" data-aba="evento" aria-selected="false">⚙️ Evento</button>
+    </nav>
+    <div id="aba-convites" class="aba-c" hidden></div>
+    <div id="aba-presentes" class="aba-c" hidden></div>
+    <div id="aba-fotos" class="aba-c" hidden></div>
+    <div id="aba-evento" class="aba-c" hidden></div>
+    <div id="aba-lua">
     <div class="resumo">
       <div class="card-num"><span class="rotulo">Arrecadado</span><b id="r-total">—</b></div>
       <div class="card-num"><span class="rotulo">Contribuições</span><b id="r-qtd">—</b></div>
@@ -69,6 +81,7 @@
       <p class="erro" id="erro-ajuste" hidden></p>
       <ul class="lista-ajustes" id="lista-ajustes"></ul>
     </section>
+    </div>
   </section>
 </main>
 
@@ -76,5 +89,6 @@
 
 <script src="assets/config.js?v=10"></script>
 <script src="assets/painel.js?v=1"></script>
+<script src="assets/painel-casamento.js?v=1"></script>
 </body>
 </html>

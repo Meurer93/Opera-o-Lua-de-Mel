@@ -13,3 +13,14 @@
   Cache-Control: no-store
 /vitrine*
   X-Robots-Tag: noindex, nofollow
+/convite*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+/presentes*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+/fotos.html
+  X-Robots-Tag: noindex, nofollow
+/moderacao*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

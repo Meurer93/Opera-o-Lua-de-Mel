@@ -34,3 +34,28 @@
 .lista-ajustes li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:#fffaf2;border:1px solid #b8956255;border-radius:10px;font-size:14px}
 .lista-ajustes b{color:var(--vinho)}
 .rodape a{color:var(--vinho)}
+
+/* ---------- abas do casamento ---------- */
+.abas{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin-bottom:6px;border-bottom:1px solid #b8956255;scrollbar-width:none}
+.abas button{flex:none;border:1px solid #b8956288;background:var(--marfim);color:var(--verde);border-radius:99px;padding:9px 14px;font-weight:800;font-size:14px;white-space:nowrap}
+.abas button[aria-selected="true"]{background:var(--vinho);border-color:var(--vinho);color:#fff}
+.grade-form{display:grid;gap:4px}
+@media(min-width:700px){.grade-form.duas{grid-template-columns:1fr 1fr;column-gap:12px}.grade-form .inteira{grid-column:1/-1}}
+.campo select,.campo textarea{width:100%;padding:11px 12px;border:1px solid #b8956288;border-radius:12px;background:#fff;font:inherit;font-size:16px}
+.campo textarea{min-height:80px;resize:vertical}
+.livres{font-family:var(--f-titulo);font-size:44px;color:var(--oliva-esc);line-height:1}
+.livres.alerta{color:var(--vinho)}
+.conv{background:#fffaf2;border:1px solid #b8956266;border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+.conv .topo-c{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.conv .fam{font-family:var(--f-titulo);font-weight:700;font-size:21px;color:var(--verde)}
+.conv .meta-c{font-size:13px;color:var(--suave)}
+.conv .acoes-c{display:flex;flex-wrap:wrap;gap:6px}
+.selo-c.pend{background:#f3ead6;color:#7a5a1a}
+.selo-c.conf{background:#e3e6cf;color:var(--oliva-esc)}
+.selo-c.rec{background:#f0dde2;color:var(--vinho)}
+.selo-c.exp{background:#e6e1da;color:#5a5048}
+.link-gerado{padding:12px;border-radius:12px;background:#eef1e3;border:1px solid #c5cca8;display:grid;gap:8px;margin-top:10px;word-break:break-all;font-size:14px}
+.tabela-mini{width:100%;border-collapse:collapse;font-size:14px}
+.tabela-mini td,.tabela-mini th{padding:6px 8px;border-bottom:1px solid #b8956233;text-align:left;vertical-align:top}
+.ok-txt{color:var(--oliva-esc);font-weight:700}.ruim-txt{color:var(--vinho);font-weight:700}
+.acoes-c .btn,.acoes-dir .btn{width:auto}
