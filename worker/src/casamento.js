@@ -35,7 +35,7 @@ export const EVENTO_PADRAO = {
   acesso: "A capela fica no alto do morro, com acesso de carro até a porta. Para quem tiver dificuldade de locomoção, o desembarque pode ser feito em frente à igreja.",
   repelente: "Estamos em área rural: recomendamos levar repelente.",
   padrinhos: "Madrinhas: vestido verde-sálvia, modelo livre. Padrinhos: gravata vinho (cor do terno a definir).",
-  whatsapp: "",
+  whatsapp: "5548988273452",
   envio_endereco: "André e Érika — Rua Geraldo Rebelo, 1580, Bairro Universitário, Tijucas/SC — CEP 88201-570",
   lotacao: 100,
   staff: 7,
