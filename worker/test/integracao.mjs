@@ -243,12 +243,13 @@ try {
   ok(r.s === 200, "família que não vai deixa recado público");
   r = await post("/api/recados", { c: codG, nome: "Tio Beto", mensagem: "Só para os noivos", publico: false });
   r = await api(`/api/recados?c=${codG}`);
-  ok(r.d.recados.length === 1 && r.d.recados[0].nome === "Tia Ana" && !r.d.recados[0].mensagem.includes("<") && r.d.privados === 1, "mural mostra só recados públicos e saneados");
-  ok(!JSON.stringify(r.d).includes("geladeira") && !JSON.stringify(r.d).includes("Para a geladeira"), "mural não revela mensagens de presentes");
+  ok(r.d.recados.length === 3 && r.d.recados[0].nome === "Tia Ana" && !r.d.recados[0].mensagem.includes("<") && r.d.privados === 1 && !r.d.recados.some((x) => x.mensagem === "Só para os noivos"), "mural mostra só recados públicos e saneados");
+  ok(r.d.recados.some((x) => x.mensagem === "Para a geladeira!" && x.nome === "Tio Beto") && !JSON.stringify(r.d).includes("Geladeira"), "mensagem do presente vai ao mural sem revelar o presente");
+  ok(r.d.recados.some((x) => x.mensagem === "Com carinho"), "mensagem de reserva também vai ao mural");
   r = await api("/api/admin/casamento/mensagens", { headers: A });
-  ok(r.d.recados.length === 2 && r.d.presentes.some((x) => x.mensagem === "Para a geladeira!"), "painel junta recados e mensagens dos presentes");
+  ok(r.d.recados.length === 4 && r.d.presentes.some((x) => x.mensagem === "Para a geladeira!"), "painel junta recados e mensagens dos presentes");
   await post("/api/admin/casamento/recado/ocultar", { id: r.d.recados.find((x) => x.nome === "Tia Ana").id }, A);
-  ok((await api(`/api/recados?c=${cod}`)).d.recados.length === 0, "casal pode esconder recado do mural");
+  ok((await api(`/api/recados?c=${cod}`)).d.recados.length === 2, "casal pode esconder recado do mural");
 
   // ---- fotos
   const jpg = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 255, 217]);

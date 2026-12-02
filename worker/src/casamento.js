@@ -242,7 +242,7 @@ async function rotaPresentesGet(env, h, codigo) {
   const agora = h.agoraISO();
   const itens = (await env.DB.prepare(`SELECT i.*, (${SQL_OCUPADAS}) AS ocupadas FROM itens i WHERE i.ativo = 1 ORDER BY i.ordem, i.id`).bind(agora).all()).results;
   const meus = (await env.DB.prepare(
-    `SELECT p.id, p.item_id, p.modo, p.cotas, p.valor_centavos, p.entrega, p.status, p.txid, p.expira_em, i.nome AS item_nome
+    `SELECT p.id, p.item_id, p.modo, p.cotas, p.valor_centavos, p.entrega, p.status, p.txid, p.expira_em, p.mensagem, i.nome AS item_nome
        FROM presentes p JOIN itens i ON i.id = p.item_id
       WHERE p.codigo = ? AND (p.status IN ('reservado','pago') OR (p.status = 'pendente' AND p.expira_em > ?)) ORDER BY p.id DESC`
   ).bind(codigo, agora).all()).results;
@@ -256,6 +256,12 @@ async function rotaPresentesGet(env, h, codigo) {
     envio_endereco: meus.some((m) => m.entrega === "envio") ? ev.envio_endereco : null,
     whatsapp: ev.whatsapp, noivos: ev.noivos,
   }, 200, { "Cache-Control": "no-store" });
+}
+
+/** Mensagem deixada junto com um presente também vai para o mural (sem dizer qual presente), se o convidado permitir. */
+async function recadoDoPresente(env, h, codigo, nome, mensagem, mural) {
+  if (!mensagem || mural === false) return;
+  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, criado_em) VALUES (?, ?, ?, 1, ?)").bind(codigo, nome, mensagem, h.agoraISO()).run();
 }
 
 async function rotaReservar(req, env, ctx, h) {
@@ -276,6 +282,7 @@ async function rotaReservar(req, env, ctx, h) {
       WHERE i.id = ? AND i.ativo = 1 AND (${SQL_OCUPADAS}) + 1 <= i.cotas`
   ).bind(b.c, entrega, nome, mensagem, agora, id, agora).run();
   if (!r.meta.changes) return h.json({ erro: "indisponivel", mensagem: "Que pena — alguém acabou de escolher este presente." }, 409);
+  await recadoDoPresente(env, h, b.c, nome, mensagem, b.mural);
   const ev = await lerEvento(env);
   ctx.waitUntil(notificar(env, ev, `Presente reservado: ${item.nome}`, [
     `${conv.familia} (${nome}) reservou: ${item.nome}.`,
@@ -343,6 +350,7 @@ async function rotaPixPresente(req, env, ctx, h) {
   await env.DB.prepare(
     "INSERT INTO cobrancas (txid, valor_centavos, nome, mensagem, status, criado_em, expira_em, ip_hash, publico, tipo) VALUES (?, ?, ?, ?, 'ATIVA', ?, ?, ?, 0, 'presente')"
   ).bind(txid, centavos, nome, mensagem, agora, expira, await h.ipHash(req, env)).run();
+  await recadoDoPresente(env, h, b.c, nome, mensagem, b.mural);
   return h.json({ txid, valor: centavos / 100, copiaECola: qr.qrcode || cob.pixCopiaECola, imagemQrcode: qr.imagemQrcode || null, expiraEm: expira });
 }
 

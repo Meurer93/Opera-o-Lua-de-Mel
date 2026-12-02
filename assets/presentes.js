@@ -38,6 +38,7 @@
     lista.sort((a, b) => (b.cotas_livres > 0) - (a.cotas_livres > 0));
     const meus = d.meus.length ? `<section class="meus"><h2>Seus presentes</h2>${d.meus.map((m) => `<div class="meu"><div><b>${esc(m.item_nome)}</b>
         <small>${m.modo === "reserva" ? (m.entrega === "envio" ? "Reservado · vai enviar pelo correio/transportadora" : "Reservado · vai levar no dia") : m.status === "pago" ? `Pix recebido${m.cotas > 1 ? ` · ${m.cotas} cotas` : ""} — obrigado! ♡` : "Pix aguardando pagamento"}</small></div>
+        ${m.mensagem ? `<small style="font-style:italic">“${esc(m.mensagem)}”</small>` : ""}</div>
         ${m.status === "reservado" ? `<button class="btn link" type="button" data-cancelar="${m.id}">Cancelar</button>` : ""}</div>`).join("")}
         ${d.envio_endereco ? `<p class="aviso ok" style="max-width:none">📦 <b>Endereço para envio:</b><br>${esc(d.envio_endereco)}</p>` : ""}</section>` : "";
     app.innerHTML = `<header class="cab-lista">
@@ -59,7 +60,8 @@
 
   function camposMensagem() {
     return `<label class="campo"><span>Seu nome</span><input id="f-nome" maxlength="80" value="${esc(d.familia)}"></label>
-      <label class="campo"><span>Mensagem para os noivos (opcional)</span><textarea id="f-msg" maxlength="600" placeholder="Escreva com carinho — vamos guardar todas!"></textarea></label>`;
+      <label class="campo"><span>Mensagem para os noivos (opcional)</span><textarea id="f-msg" maxlength="600" placeholder="Escreva com carinho — vamos guardar todas!"></textarea></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="f-mural" checked><span>Mostrar minha mensagem também no mural de recados (sem dizer qual foi o presente).</span></label>`;
   }
 
   function reservar(it) {
@@ -78,7 +80,7 @@
       e.preventDefault();
       const b = $("button[type=submit]", m); b.disabled = true;
       try {
-        const r = await C.post("/api/presentes/reservar", { c: codigo, item_id: it.id, entrega: $("input[name=ent]:checked", m).value, nome: $("#f-nome", m).value, mensagem: $("#f-msg", m).value });
+        const r = await C.post("/api/presentes/reservar", { c: codigo, item_id: it.id, entrega: $("input[name=ent]:checked", m).value, nome: $("#f-nome", m).value, mensagem: $("#f-msg", m).value, mural: $("#f-mural", m).checked });
         $(".caixa", m).innerHTML = `<button class="fechar" type="button" aria-label="Fechar">×</button><h3>Presente reservado ♡</h3>
           <p>Muito obrigado! <b>${esc(it.nome)}</b> agora aparece como “já escolhido” para os outros convidados.</p>
           ${it.link ? `<p><a href="${esc(it.link)}" target="_blank" rel="noopener">Ver o produto que escolhemos ↗</a></p>` : ""}
@@ -114,7 +116,7 @@
       e.preventDefault();
       const b = $("button[type=submit]", m); b.disabled = true; b.textContent = "Gerando…";
       try {
-        const r = await C.post("/api/presentes/pix", { c: codigo, item_id: it.id, cotas: n, nome: $("#f-nome", m).value, mensagem: $("#f-msg", m).value });
+        const r = await C.post("/api/presentes/pix", { c: codigo, item_id: it.id, cotas: n, nome: $("#f-nome", m).value, mensagem: $("#f-msg", m).value, mural: $("#f-mural", m).checked });
         $(".caixa", m).innerHTML = `<button class="fechar" type="button" aria-label="Fechar">×</button><h3>Pix de ${brl(Math.round(r.valor * 100))}</h3>
           <p style="color:var(--suave);margin:0">Abra o app do seu banco e escaneie o QR Code, ou copie o código.</p>
           ${r.imagemQrcode ? `<img class="qr" src="${esc(r.imagemQrcode)}" alt="QR Code Pix">` : ""}
