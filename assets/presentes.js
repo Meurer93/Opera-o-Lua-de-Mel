@@ -45,6 +45,7 @@
         <h1>Lista de presentes</h1>
         <p>Sua presença é o nosso maior presente. Se quiser nos presentear também, escolha abaixo — e, se não puder ir, deixe sua mensagem: vamos guardar com muito carinho.</p>
       </header>
+      <a class="destaque-lua" style="background:linear-gradient(120deg,var(--salvia-esc),#7f9270)" href="mensagens.html?c=${encodeURIComponent(codigo)}"><span class="ic" aria-hidden="true">💌</span><span><b>Não pode presentear agora?</b><span>Uma mensagem também é um presente — deixe a sua no nosso mural.</span></span></a>
       <a class="destaque-lua" href="./"><span class="ic" aria-hidden="true">✈️</span><span><b>Presenteie com a nossa lua de mel</b><span>Contribua com qualquer valor pela Operação Lua de Mel.</span></span></a>
       ${meus}
       <div class="filtros-l" role="toolbar" aria-label="Filtrar presentes">

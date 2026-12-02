@@ -85,3 +85,15 @@ CREATE TABLE IF NOT EXISTS fotos (
   decidido_em TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_fotos_status ON fotos(status, criado_em);
+
+-- Recados para os noivos (mural). publico=1: autorizou aparecer no mural; oculto=1: casal escondeu.
+CREATE TABLE IF NOT EXISTS recados (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  codigo     TEXT NOT NULL,
+  nome       TEXT NOT NULL,
+  mensagem   TEXT NOT NULL,
+  publico    INTEGER NOT NULL DEFAULT 1,
+  oculto     INTEGER NOT NULL DEFAULT 0,
+  criado_em  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recados_mural ON recados(publico, oculto, criado_em);

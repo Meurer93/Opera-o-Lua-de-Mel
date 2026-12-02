@@ -236,6 +236,20 @@ try {
   r = await post("/api/presentes/cancelar", { c: cod, id: 1 });
   ok(r.s === 200 && (await api(`/api/presentes?c=${codG}`)).d.itens.find((i) => i.id === itC).cotas_livres === 1, "cancelar reserva devolve item à lista");
 
+  // ---- recados (mural)
+  r = await post("/api/recados", { c: "XXXXXXXX", mensagem: "oi" });
+  ok(r.s === 404, "mural de recados exige link de convite");
+  r = await post("/api/recados", { c: cod, nome: "Tia Ana", mensagem: "Que Deus abençoe <b>vocês</b>!" });
+  ok(r.s === 200, "família que não vai deixa recado público");
+  r = await post("/api/recados", { c: codG, nome: "Tio Beto", mensagem: "Só para os noivos", publico: false });
+  r = await api(`/api/recados?c=${codG}`);
+  ok(r.d.recados.length === 1 && r.d.recados[0].nome === "Tia Ana" && !r.d.recados[0].mensagem.includes("<") && r.d.privados === 1, "mural mostra só recados públicos e saneados");
+  ok(!JSON.stringify(r.d).includes("geladeira") && !JSON.stringify(r.d).includes("Para a geladeira"), "mural não revela mensagens de presentes");
+  r = await api("/api/admin/casamento/mensagens", { headers: A });
+  ok(r.d.recados.length === 2 && r.d.presentes.some((x) => x.mensagem === "Para a geladeira!"), "painel junta recados e mensagens dos presentes");
+  await post("/api/admin/casamento/recado/ocultar", { id: r.d.recados.find((x) => x.nome === "Tia Ana").id }, A);
+  ok((await api(`/api/recados?c=${cod}`)).d.recados.length === 0, "casal pode esconder recado do mural");
+
   // ---- fotos
   const jpg = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 255, 217]);
   const foto = (h = {}) => fetch(`http://127.0.0.1:${API_PORT}/api/fotos`, { method: "POST", headers: { "content-type": "image/jpeg", "x-consentimento": "1", "x-nome": encodeURIComponent("Prima Júlia"), ...h }, body: jpg }).then(async (x) => ({ s: x.status, d: await x.json() }));

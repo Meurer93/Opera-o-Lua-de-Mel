@@ -360,6 +360,36 @@ export async function posPagamento(env, txid) {
   ]);
 }
 
+// ---------------------------------------------------------------- recados (mural)
+const MAX_RECADOS_CONVITE = 10;
+
+async function rotaRecadosGet(env, h, codigo) {
+  const conv = await conviteValido(env, codigo);
+  if (!conv) return h.json({ erro: "convite_nao_encontrado" }, 404);
+  const r = await env.DB.prepare("SELECT id, nome, mensagem, criado_em FROM recados WHERE publico = 1 AND oculto = 0 ORDER BY id DESC LIMIT 500").all();
+  const meus = await env.DB.prepare("SELECT id, publico, oculto FROM recados WHERE codigo = ?").bind(codigo).all();
+  return h.json({ familia: conv.familia, recados: r.results.map((x) => ({ nome: x.nome, mensagem: x.mensagem, data: x.criado_em.slice(0, 10) })), enviados: meus.results.length, privados: meus.results.filter((x) => !x.publico).length },
+    200, { "Cache-Control": "no-store" });
+}
+
+async function rotaRecadoPost(req, env, ctx, h) {
+  const b = await req.json().catch(() => ({}));
+  const conv = await conviteValido(env, b.c);
+  if (!conv) return h.json({ erro: "convite_nao_encontrado" }, 404);
+  const nome = h.limparTexto(b.nome, 80) || conv.familia;
+  const mensagem = typeof b.mensagem === "string" ? b.mensagem.replace(/[\u0000-\u0009\u000b-\u001f\u007f<>]/g, "").trim().slice(0, 1000) : "";
+  if (mensagem.length < 2) return h.json({ erro: "mensagem_vazia", mensagem: "Escreva sua mensagem." }, 400);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM recados WHERE codigo = ?").bind(b.c).first();
+  if ((n?.n || 0) >= MAX_RECADOS_CONVITE) return h.json({ erro: "limite", mensagem: "Vocês já deixaram muitas mensagens — obrigado por tanto carinho! ♡" }, 429);
+  const publico = b.publico === false ? 0 : 1;
+  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, criado_em) VALUES (?, ?, ?, ?, ?)").bind(b.c, nome, mensagem, publico, h.agoraISO()).run();
+  const ev = await lerEvento(env);
+  ctx.waitUntil(notificar(env, ev, `Nova mensagem: ${nome}`, [
+    `${nome} (${conv.familia}) deixou uma mensagem${publico ? " no mural" : " só para vocês"}:`, "", mensagem,
+  ]));
+  return h.json({ ok: true });
+}
+
 // ---------------------------------------------------------------- fotos
 function fotosAbertas(ev) {
   const hoje = hojeBR();
@@ -564,6 +594,21 @@ async function rotaAdminCasamento(req, env, ctx, h, p) {
     return h.json({ ok: true, id: r.meta.last_row_id });
   }
 
+  if (p === "/api/admin/casamento/mensagens" && req.method === "GET") {
+    const recados = (await env.DB.prepare("SELECT r.*, c.familia FROM recados r LEFT JOIN convites c ON c.codigo = r.codigo ORDER BY r.id DESC").all()).results;
+    const presentes = (await env.DB.prepare(
+      `SELECT p.id, p.nome, p.mensagem, p.criado_em, p.modo, p.status, i.nome AS item_nome, c.familia FROM presentes p JOIN itens i ON i.id = p.item_id LEFT JOIN convites c ON c.codigo = p.codigo
+        WHERE p.mensagem IS NOT NULL AND p.mensagem <> '' AND (p.status IN ('reservado','pago') OR (p.status = 'pendente' AND p.expira_em > ?)) ORDER BY p.id DESC`
+    ).bind(h.agoraISO()).all()).results;
+    return h.json({ recados, presentes });
+  }
+
+  if (p === "/api/admin/casamento/recado/ocultar" && req.method === "POST") {
+    const b = await corpo();
+    const r = await env.DB.prepare("UPDATE recados SET oculto = ? WHERE id = ?").bind(b.oculto === false ? 0 : 1, parseInt(b.id, 10)).run();
+    return h.json({ ok: r.meta.changes === 1 });
+  }
+
   if (p === "/api/admin/casamento/presente/cancelar" && req.method === "POST") {
     const b = await corpo();
     const r = await env.DB.prepare("UPDATE presentes SET status = 'cancelado' WHERE id = ? AND status = 'reservado'").bind(parseInt(b.id, 10)).run();
@@ -583,6 +628,8 @@ export async function rotaCasamento(req, env, ctx, h, p) {
   if (p === "/api/presentes/reservar" && req.method === "POST") return rotaReservar(req, env, ctx, h);
   if (p === "/api/presentes/cancelar" && req.method === "POST") return rotaCancelarReserva(req, env, ctx, h);
   if (p === "/api/presentes/pix" && req.method === "POST") return rotaPixPresente(req, env, ctx, h);
+  if (p === "/api/recados" && req.method === "GET") return rotaRecadosGet(env, h, String(new URL(req.url).searchParams.get("c") || "").toUpperCase());
+  if (p === "/api/recados" && req.method === "POST") return rotaRecadoPost(req, env, ctx, h);
   if (p === "/api/fotos/status" && req.method === "GET") {
     const ev = await lerEvento(env);
     return h.json({ aberto: fotosAbertas(ev), inicio: ev.fotos_inicio, fim: ev.fotos_fim, disponivel: Boolean(env.FOTOS) }, 200, { "Cache-Control": "no-store" });

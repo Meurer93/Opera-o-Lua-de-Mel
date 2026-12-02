@@ -51,6 +51,7 @@
   function linksFinais() {
     return `<div class="links-finais">
       <a class="btn verde" href="presentes.html?c=${encodeURIComponent(codigo)}">🎁 Lista de presentes</a>
+      <a class="btn sec" href="mensagens.html?c=${encodeURIComponent(codigo)}">💌 Mural de recados</a>
       <a class="btn sec" href="./">✈️ Operação Lua de Mel</a>
     </div>`;
   }
@@ -120,9 +121,10 @@
       <div class="mono" aria-hidden="true">${iniciais(ev.noivos)}</div>
       <h2>Sentiremos sua falta</h2>
       <p class="sub">Obrigado por nos avisar com carinho, ${esc(d.familia)}.<br>Vocês estarão no nosso coração no dia ${esc(C.dataExtenso(ev.data))}.</p>
-      <p class="pessoal" style="margin-bottom:18px">Se quiserem, ainda podem nos deixar um presente e uma mensagem — vamos guardar cada palavra e gravar um vídeo de agradecimento.</p>
+      <p class="pessoal" style="margin-bottom:18px">Se quiserem, deixem uma mensagem no nosso mural — e, se puderem, um presente. Vamos guardar cada palavra e gravar um vídeo de agradecimento.</p>
       ${d.pedido_pendente ? `<p class="aviso ok">Seu pedido para voltar foi enviado aos noivos. Assim que aprovarem, é só abrir este link de novo.</p>` : ""}
       <div class="links-finais">
+        <a class="btn" href="mensagens.html?c=${encodeURIComponent(codigo)}">💌 Deixar uma mensagem</a>
         <a class="btn verde" href="presentes.html?c=${encodeURIComponent(codigo)}">🎁 Lista de presentes</a>
         <a class="btn sec" href="./">✈️ Operação Lua de Mel</a>
       </div>

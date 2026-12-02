@@ -56,7 +56,7 @@
     const aba = b.dataset.aba;
     $("#aba-lua").hidden = aba !== "lua";
     $$(".aba-c").forEach((x) => (x.hidden = x.id !== "aba-" + aba));
-    ({ convites: carregarConvites, presentes: carregarPresentes, fotos: carregarFotos, evento: carregarEvento }[aba] || (() => {}))();
+    ({ convites: carregarConvites, presentes: carregarPresentes, mensagens: carregarMensagens, fotos: carregarFotos, evento: carregarEvento }[aba] || (() => {}))();
   });
   const falha = (el, e) => { el.innerHTML = `<div class="vazio-p">${esc(e.message)} <button class="btn btn-peq btn-claro" type="button" onclick="location.reload()">Recarregar</button></div>`; };
 
@@ -280,6 +280,48 @@
       const l = [["presente", "família", "nome", "modo", "cotas", "valor", "entrega/status", "mensagem"]];
       for (const x of pres.escolhas) l.push([x.item_nome, x.familia, x.nome, x.modo, x.cotas, (x.valor_centavos / 100).toFixed(2).replace(".", ","), x.modo === "pix" ? x.status : x.entrega, x.mensagem]);
       baixarCSV("presentes-casamento.csv", l);
+    }
+  });
+
+  // ------------------------------------------------------------ mensagens
+  let msgs = null;
+  async function carregarMensagens() {
+    const el = $("#aba-mensagens");
+    try { msgs = await api("/api/admin/casamento/mensagens"); renderMensagens(); } catch (e) { falha(el, e); }
+  }
+  function renderMensagens() {
+    const dt = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+    const r = msgs.recados, p = msgs.presentes;
+    $("#aba-mensagens").innerHTML = `
+      <div class="resumo">
+        <div class="card-num"><span class="rotulo">Recados no mural</span><b>${r.filter((x) => x.publico && !x.oculto).length}</b></div>
+        <div class="card-num"><span class="rotulo">Só para vocês</span><b>${r.filter((x) => !x.publico).length}</b></div>
+        <div class="card-num"><span class="rotulo">Com presentes</span><b>${p.length}</b></div>
+        <div class="card-num"><span class="rotulo">Total</span><b>${r.length + p.length}</b></div>
+      </div>
+      <div class="acoes-dir" style="margin-bottom:10px"><button class="btn btn-oliva btn-peq" type="button" id="csv-msg">⬇ Baixar todas (para o vídeo)</button></div>
+      <section class="cartao-painel"><h2>Mural de recados</h2>
+        <p>Recados com “mural” aparecem para os convidados (só quem tem link de convite). Vocês podem esconder qualquer um.</p>
+        <div class="lista-contrib">${r.length ? r.map((x) => `<article class="contrib">
+          <div class="topo-c"><span class="nome">${esc(x.nome)}</span>${!x.publico ? `<span class="selo-c priv">Só para vocês</span>` : x.oculto ? `<span class="selo-c oculto">Escondido</span>` : `<span class="selo-c pub">No mural</span>`}</div>
+          <div class="meta-c">${esc(x.familia || "")} · ${dt(x.criado_em)}</div>
+          <p class="msg">${esc(x.mensagem)}</p>
+          ${x.publico ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-rec="${x.id}" data-oc="${x.oculto ? "0" : "1"}">${x.oculto ? "Mostrar no mural" : "Esconder do mural"}</button></div>` : ""}
+        </article>`).join("") : `<div class="vazio-p">Nenhum recado ainda.</div>`}</div></section>
+      <section class="cartao-painel"><h2>Mensagens junto com presentes</h2><p>Privadas — nunca aparecem no mural.</p>
+        <div class="lista-contrib">${p.length ? p.map((x) => `<article class="contrib"><div class="topo-c"><span class="nome">${esc(x.nome || x.familia)}</span><span class="selo-c priv">${esc(x.item_nome)}</span></div>
+          <div class="meta-c">${esc(x.familia || "")} · ${dt(x.criado_em)}</div><p class="msg">${esc(x.mensagem)}</p></article>`).join("") : `<div class="vazio-p">Nenhuma ainda.</div>`}</div></section>`;
+  }
+  $("#aba-mensagens").addEventListener("click", async (e) => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.rec) {
+      try { await api("/api/admin/casamento/recado/ocultar", { id: +t.dataset.rec, oculto: t.dataset.oc === "1" }); await carregarMensagens(); } catch (err) { alert(err.message); }
+    }
+    if (t.id === "csv-msg") {
+      const l = [["tipo", "nome", "família", "mensagem", "data", "presente"]];
+      for (const x of msgs.recados) l.push([x.publico ? "mural" : "privada", x.nome, x.familia, x.mensagem, x.criado_em, ""]);
+      for (const x of msgs.presentes) l.push(["presente", x.nome, x.familia, x.mensagem, x.criado_em, x.item_nome]);
+      baixarCSV("mensagens-casamento.csv", l);
     }
   });
 
