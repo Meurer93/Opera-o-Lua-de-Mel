@@ -2,13 +2,14 @@
  * Filtro de mensagens com teor negativo (murais da Lua de Mel e do casamento).
  *
  * 1) Lista de palavras (grátis, instantâneo): palavrões, ofensas, mau agouro, spam.
- * 2) IA (Workers AI, Llama 3.1 8B): pega ironia/indireta sem palavrão.
+ * 2) IA (Workers AI, Llama 4 Scout 17B): pega ironia/indireta sem palavrão.
  *
  * Mensagem suspeita NÃO é apagada: fica "pendente" até o casal aprovar no painel.
  * Se a IA falhar ou demorar, vale só a lista de palavras (o mural não trava).
- * Teste de calibração (30 frases em português): 28/30, erros só para o lado seguro.
+ * Teste de calibração (30 frases em português): 28/30 (Llama 4 Scout, dez/2026), erros só para o lado seguro.
+ * O modelo anterior (Llama 3.1 8B) foi descontinuado pela Cloudflare em 30/05/2026.
  */
-const MODELO = "@cf/meta/llama-3.1-8b-instruct";
+const MODELO = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const TIMEOUT_IA_MS = 5000;
 
 const SISTEMA = `Você modera recados deixados por convidados no site de casamento de André e Érika (presentes, lua de mel).
