@@ -21,6 +21,7 @@
  */
 
 import { rotaCasamento, posPagamento } from "./casamento.js";
+import { avaliarMensagem } from "./moderacao.js";
 
 const EFI_URLS = {
   producao: "https://pix.api.efipay.com.br",
@@ -250,12 +251,12 @@ async function rotaMural(env) {
   const r = await env.DB.prepare(
     `SELECT c.nome, c.mensagem, MIN(p.horario) AS horario
        FROM cobrancas c JOIN pagamentos p ON p.txid = c.txid
-      WHERE c.publico = 1 AND c.oculto = 0 AND c.tipo = 'lua' AND c.nome IS NOT NULL AND TRIM(c.nome) <> ''
+      WHERE c.publico = 1 AND c.oculto = 0 AND c.tipo = 'lua' AND c.moderacao = 'ok' AND c.nome IS NOT NULL AND TRIM(c.nome) <> ''
         AND (p.valor_centavos - p.devolvido_centavos) > 0
       GROUP BY c.txid ORDER BY horario DESC LIMIT 300`
   ).all();
   // Mensagens sem Pix (caixinha/envelopes/site): aparecem no mural, mas não mexem no total.
-  const s = await env.DB.prepare("SELECT nome, mensagem, criado_em AS horario FROM mensagens_lua WHERE publico = 1 AND oculto = 0 ORDER BY id DESC LIMIT 300").all();
+  const s = await env.DB.prepare("SELECT nome, mensagem, criado_em AS horario FROM mensagens_lua WHERE publico = 1 AND oculto = 0 AND moderacao = 'ok' ORDER BY id DESC LIMIT 300").all();
   const todas = [...r.results, ...s.results].sort((a, b) => String(b.horario).localeCompare(String(a.horario)));
   return json(
     { mensagens: todas.map((m) => ({ nome: m.nome, mensagem: m.mensagem || null, data: String(m.horario).slice(0, 10) })) },
@@ -274,8 +275,9 @@ async function rotaMensagemLua(req, env) {
   const desde = new Date(Date.now() - 3600 * 1000).toISOString();
   const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM mensagens_lua WHERE ip_hash = ? AND criado_em > ?").bind(ipHash, desde).first();
   if ((rec?.n || 0) >= 6) return json({ erro: "muitas_mensagens", mensagem: "Muitas mensagens em pouco tempo — tente mais tarde." }, 429);
-  await env.DB.prepare("INSERT INTO mensagens_lua (nome, mensagem, publico, origem, ip_hash, criado_em) VALUES (?, ?, ?, 'site', ?, ?)")
-    .bind(nome, mensagem, b.publico === false ? 0 : 1, ipHash, agoraISO()).run();
+  const mod = await avaliarMensagem(env, `${nome}: ${mensagem}`);
+  await env.DB.prepare("INSERT INTO mensagens_lua (nome, mensagem, publico, origem, moderacao, motivo, ip_hash, criado_em) VALUES (?, ?, ?, 'site', ?, ?, ?, ?)")
+    .bind(nome, mensagem, b.publico === false ? 0 : 1, mod.status, mod.motivo, ipHash, agoraISO()).run();
   return json({ ok: true });
 }
 
@@ -335,8 +337,13 @@ async function rotaCriarPix(req, env, ctx) {
   const criado = agoraISO();
   const expira = new Date(Date.now() + EXPIRACAO_S * 1000).toISOString();
   await env.DB.prepare(
-    "INSERT INTO cobrancas (txid, valor_centavos, nome, mensagem, status, criado_em, expira_em, ip_hash, publico) VALUES (?, ?, ?, ?, 'ATIVA', ?, ?, ?, ?)"
-  ).bind(txid, centavos, nome, mensagem, criado, expira, ipHash, publico).run();
+    "INSERT INTO cobrancas (txid, valor_centavos, nome, mensagem, status, criado_em, expira_em, ip_hash, publico, moderacao) VALUES (?, ?, ?, ?, 'ATIVA', ?, ?, ?, ?, ?)"
+  ).bind(txid, centavos, nome, mensagem, criado, expira, ipHash, publico, publico && (mensagem || nome) ? "analisando" : "ok").run();
+  // Filtro de teor negativo em segundo plano (o mural só mostra depois do pagamento e da análise).
+  if (publico && (mensagem || nome)) ctx.waitUntil((async () => {
+    const mod = await avaliarMensagem(env, `${nome || ""}: ${mensagem || ""}`);
+    await env.DB.prepare("UPDATE cobrancas SET moderacao = ? WHERE txid = ? AND moderacao = 'analisando'").bind(mod.status, txid).run();
+  })());
 
   return json({
     txid,
@@ -403,7 +410,7 @@ async function rotaAdmin(req, env, url) {
   const p = url.pathname;
   if (p === "/api/admin/pagamentos" && req.method === "GET") {
     const pag = await env.DB.prepare(
-      `SELECT p.e2eid, p.txid, p.valor_centavos, p.devolvido_centavos, p.horario, p.origem, c.nome, c.mensagem, c.publico, c.oculto
+      `SELECT p.e2eid, p.txid, p.valor_centavos, p.devolvido_centavos, p.horario, p.origem, c.nome, c.mensagem, c.publico, c.oculto, c.moderacao
        FROM pagamentos p LEFT JOIN cobrancas c ON c.txid = p.txid WHERE COALESCE(c.tipo, 'lua') = 'lua' ORDER BY p.horario DESC LIMIT 500`
     ).all();
     const aj = await env.DB.prepare("SELECT * FROM ajustes ORDER BY id DESC").all();
@@ -435,6 +442,17 @@ async function rotaAdmin(req, env, url) {
   if (p === "/api/admin/mensagem/ocultar" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
     const r = await env.DB.prepare("UPDATE mensagens_lua SET oculto = ? WHERE id = ?").bind(b.oculto === false ? 0 : 1, parseInt(b.id, 10)).run();
+    return json({ ok: r.meta.changes === 1 });
+  }
+  if (p === "/api/admin/moderar" && req.method === "POST") {
+    // Aprovar/recusar mensagem retida pelo filtro. tabela: pix (id = txid) | lua (mensagens_lua) | recado
+    const b = await req.json().catch(() => ({}));
+    const st = b.status === "recusada" ? "recusada" : "ok";
+    let r;
+    if (b.tabela === "pix" && /^[A-Za-z0-9]{26,35}$/.test(String(b.id || ""))) r = await env.DB.prepare("UPDATE cobrancas SET moderacao = ? WHERE txid = ?").bind(st, b.id).run();
+    else if (b.tabela === "lua") r = await env.DB.prepare("UPDATE mensagens_lua SET moderacao = ? WHERE id = ?").bind(st, parseInt(b.id, 10)).run();
+    else if (b.tabela === "recado") r = await env.DB.prepare("UPDATE recados SET moderacao = ? WHERE id = ?").bind(st, parseInt(b.id, 10)).run();
+    else return json({ erro: "dados_invalidos" }, 400);
     return json({ ok: r.meta.changes === 1 });
   }
   if (p === "/api/admin/ocultar" && req.method === "POST") {
@@ -531,6 +549,13 @@ export default {
 
   async scheduled(_evento, env, ctx) {
     ctx.waitUntil(conciliar(env, 26));
+    ctx.waitUntil((async () => {
+      const presas = await env.DB.prepare("SELECT txid, nome, mensagem FROM cobrancas WHERE moderacao = 'analisando' AND criado_em < ? LIMIT 20").bind(new Date(Date.now() - 120000).toISOString()).all();
+      for (const c of presas.results) {
+        const mod = await avaliarMensagem(env, `${c.nome || ""}: ${c.mensagem || ""}`);
+        await env.DB.prepare("UPDATE cobrancas SET moderacao = ? WHERE txid = ?").bind(mod.status, c.txid).run();
+      }
+    })());
   },
 };
 

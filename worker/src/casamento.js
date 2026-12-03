@@ -10,6 +10,7 @@
  *  - Dinheiro de presentes (cobrancas.tipo='presente') NÃO entra na estrada.
  */
 import { EmailMessage } from "cloudflare:email";
+import { avaliarMensagem } from "./moderacao.js";
 
 const TETO_TIPO = { padrao: 4, grande: 7 };
 const PAPEIS = new Set(["convidado", "padrinhos", "pais"]);
@@ -261,7 +262,8 @@ async function rotaPresentesGet(env, h, codigo) {
 /** Mensagem deixada junto com um presente também vai para o mural (sem dizer qual presente), se o convidado permitir. */
 async function recadoDoPresente(env, h, codigo, nome, mensagem, mural) {
   if (!mensagem || mural === false) return;
-  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, criado_em) VALUES (?, ?, ?, 1, ?)").bind(codigo, nome, mensagem, h.agoraISO()).run();
+  const mod = await avaliarMensagem(env, `${nome}: ${mensagem}`);
+  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, moderacao, motivo, criado_em) VALUES (?, ?, ?, 1, ?, ?, ?)").bind(codigo, nome, mensagem, mod.status, mod.motivo, h.agoraISO()).run();
 }
 
 async function rotaReservar(req, env, ctx, h) {
@@ -374,7 +376,7 @@ const MAX_RECADOS_CONVITE = 10;
 async function rotaRecadosGet(env, h, codigo) {
   const conv = await conviteValido(env, codigo);
   if (!conv) return h.json({ erro: "convite_nao_encontrado" }, 404);
-  const r = await env.DB.prepare("SELECT id, nome, mensagem, criado_em FROM recados WHERE publico = 1 AND oculto = 0 ORDER BY id DESC LIMIT 500").all();
+  const r = await env.DB.prepare("SELECT id, nome, mensagem, criado_em FROM recados WHERE publico = 1 AND oculto = 0 AND moderacao = 'ok' ORDER BY id DESC LIMIT 500").all();
   const meus = await env.DB.prepare("SELECT id, publico, oculto FROM recados WHERE codigo = ?").bind(codigo).all();
   return h.json({ familia: conv.familia, recados: r.results.map((x) => ({ nome: x.nome, mensagem: x.mensagem, data: x.criado_em.slice(0, 10) })), enviados: meus.results.length, privados: meus.results.filter((x) => !x.publico).length },
     200, { "Cache-Control": "no-store" });
@@ -390,10 +392,12 @@ async function rotaRecadoPost(req, env, ctx, h) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM recados WHERE codigo = ?").bind(b.c).first();
   if ((n?.n || 0) >= MAX_RECADOS_CONVITE) return h.json({ erro: "limite", mensagem: "Vocês já deixaram muitas mensagens — obrigado por tanto carinho! ♡" }, 429);
   const publico = b.publico === false ? 0 : 1;
-  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, criado_em) VALUES (?, ?, ?, ?, ?)").bind(b.c, nome, mensagem, publico, h.agoraISO()).run();
+  const mod = publico ? await avaliarMensagem(env, `${nome}: ${mensagem}`) : { status: "ok", motivo: null };
+  await env.DB.prepare("INSERT INTO recados (codigo, nome, mensagem, publico, moderacao, motivo, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(b.c, nome, mensagem, publico, mod.status, mod.motivo, h.agoraISO()).run();
   const ev = await lerEvento(env);
-  ctx.waitUntil(notificar(env, ev, `Nova mensagem: ${nome}`, [
+  ctx.waitUntil(notificar(env, ev, `${mod.status === "pendente" ? "Mensagem aguardando aprovação" : "Nova mensagem"}: ${nome}`, [
     `${nome} (${conv.familia}) deixou uma mensagem${publico ? " no mural" : " só para vocês"}:`, "", mensagem,
+    mod.status === "pendente" ? `\nO filtro reteve esta mensagem (${mod.motivo}). Ela só aparece no mural se vocês aprovarem no painel, aba Mensagens.` : null,
   ]));
   return h.json({ ok: true });
 }

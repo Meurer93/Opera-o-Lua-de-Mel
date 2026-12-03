@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS cobrancas (
   ip_hash         TEXT,
   publico         INTEGER NOT NULL DEFAULT 0,       -- 1 = autorizou nome/mensagem no mural público
   oculto          INTEGER NOT NULL DEFAULT 0,       -- 1 = ocultado pelo admin (moderação)
-  tipo            TEXT NOT NULL DEFAULT 'lua'       -- 'lua' (estrada) | 'presente' (lista de presentes; NÃO soma na estrada)
+  tipo            TEXT NOT NULL DEFAULT 'lua',      -- 'lua' (estrada) | 'presente' (lista de presentes; NÃO soma na estrada)
+  moderacao       TEXT NOT NULL DEFAULT 'ok'        -- ok | analisando | pendente (filtro de teor negativo) | recusada
 );
 CREATE INDEX IF NOT EXISTS idx_cobrancas_status ON cobrancas(status, criado_em);
 CREATE INDEX IF NOT EXISTS idx_cobrancas_ip ON cobrancas(ip_hash, criado_em);
@@ -58,6 +59,8 @@ CREATE TABLE IF NOT EXISTS mensagens_lua (
   publico    INTEGER NOT NULL DEFAULT 1,
   oculto     INTEGER NOT NULL DEFAULT 0,
   origem     TEXT NOT NULL DEFAULT 'site',   -- site | painel (envelope digitado pelo casal)
+  moderacao  TEXT NOT NULL DEFAULT 'ok',     -- ok | pendente | recusada
+  motivo     TEXT,
   ip_hash    TEXT,
   criado_em  TEXT NOT NULL
 );

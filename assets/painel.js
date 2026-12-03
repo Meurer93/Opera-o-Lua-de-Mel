@@ -42,9 +42,11 @@
     const lista = ps.filter((p) => filtro === "todos" || (filtro === "mensagem" && p.mensagem) || (filtro === "publico" && p.publico && p.nome) || (filtro === "privado" && !(p.publico && p.nome)));
     $("#lista").innerHTML = lista.length ? lista.map((p) => {
       const noMural = p.publico && p.nome;
-      const selo = !noMural ? `<span class="selo-c priv">Privado</span>` : p.oculto ? `<span class="selo-c oculto">Oculto do mural</span>` : `<span class="selo-c pub">No mural</span>`;
+      const selo = !noMural ? `<span class="selo-c priv">Privado</span>` : (p.moderacao === "pendente" || p.moderacao === "analisando") ? `<span class="selo-c pend-mod">⚠ Mensagem aguardando aprovação</span>` : p.moderacao === "recusada" ? `<span class="selo-c oculto">Mensagem recusada</span>` : p.oculto ? `<span class="selo-c oculto">Oculto do mural</span>` : `<span class="selo-c pub">No mural</span>`;
       const dev = p.devolvido_centavos ? ` <span class="selo-c dev">Devolvido ${brl(p.devolvido_centavos)}</span>` : "";
-      const botao = noMural ? `<button class="btn btn-peq btn-claro" type="button" data-ocultar="${esc(p.txid)}" data-valor="${p.oculto ? "false" : "true"}">${p.oculto ? "Mostrar no mural" : "Ocultar do mural"}</button>` : "";
+      const retida = noMural && (p.moderacao === "pendente" || p.moderacao === "analisando");
+      const botaoMod = retida ? `<span class="acoes-c"><button class="btn btn-peq btn-vinho" type="button" data-mod="pix" data-id="${esc(p.txid)}" data-st="ok">Aprovar mensagem</button><button class="btn btn-peq btn-claro" type="button" data-mod="pix" data-id="${esc(p.txid)}" data-st="recusada">Recusar</button></span>` : "";
+      const botao = retida ? botaoMod : noMural ? `<button class="btn btn-peq btn-claro" type="button" data-ocultar="${esc(p.txid)}" data-valor="${p.oculto ? "false" : "true"}">${p.oculto ? "Mostrar no mural" : "Ocultar do mural"}</button>` : "";
       return `<article class="contrib">
         <div class="topo-c"><span class="nome${p.nome ? "" : " anon"}">${p.nome ? esc(p.nome) : "Anônimo"}</span><span class="valor-c">${brl(liquido(p))}</span></div>
         <div class="meta-c">${dataHora(p.horario)} · confirmado via ${esc(p.origem)}</div>
@@ -54,11 +56,15 @@
     }).join("") : `<div class="vazio-p">Nenhuma contribuição neste filtro ainda.</div>`;
     const ms = dados.mensagens || [];
     $("#lista-msg-lua").innerHTML = ms.length ? ms.map((m) => `<article class="contrib">
-      <div class="topo-c"><span class="nome">${esc(m.nome)}</span>${!m.publico ? `<span class="selo-c priv">Só vocês</span>` : m.oculto ? `<span class="selo-c oculto">Oculto do mural</span>` : `<span class="selo-c pub">No mural</span>`}</div>
+      <div class="topo-c"><span class="nome">${esc(m.nome)}</span>${!m.publico ? `<span class="selo-c priv">Só vocês</span>` : m.moderacao === "pendente" ? `<span class="selo-c pend-mod">⚠ Aguardando aprovação${m.motivo ? ` · ${esc(m.motivo)}` : ""}</span>` : m.moderacao === "recusada" ? `<span class="selo-c oculto">Recusada</span>` : m.oculto ? `<span class="selo-c oculto">Oculto do mural</span>` : `<span class="selo-c pub">No mural</span>`}</div>
       <div class="meta-c">${dataHora(m.criado_em)} · ${m.origem === "painel" ? "lançada no painel" : "enviada pelo site"} · sem Pix</div>
       <p class="msg">${esc(m.mensagem)}</p>
-      ${m.publico ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-ocmsg="${m.id}" data-valor="${m.oculto ? "false" : "true"}">${m.oculto ? "Mostrar no mural" : "Ocultar do mural"}</button></div>` : ""}
+      ${m.publico && m.moderacao === "pendente" ? `<div class="rodape-c"><span></span><span class="acoes-c"><button class="btn btn-peq btn-vinho" type="button" data-mod="lua" data-id="${m.id}" data-st="ok">Aprovar</button><button class="btn btn-peq btn-claro" type="button" data-mod="lua" data-id="${m.id}" data-st="recusada">Recusar</button></span></div>` : m.publico && m.moderacao !== "recusada" ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-ocmsg="${m.id}" data-valor="${m.oculto ? "false" : "true"}">${m.oculto ? "Mostrar no mural" : "Ocultar do mural"}</button></div>` : ""}
     </article>`).join("") : `<div class="vazio-p">Nenhuma mensagem sem Pix ainda.</div>`;
+    const nRet = ps.filter((p) => p.publico && p.nome && (p.moderacao === "pendente" || p.moderacao === "analisando")).length + ms.filter((m) => m.publico && m.moderacao === "pendente").length;
+    let av = $("#aviso-retidas");
+    if (!av) { av = document.createElement("div"); av.id = "aviso-retidas"; $(".resumo").after(av); }
+    av.innerHTML = nRet ? `<p class="aviso-ret">⚠ ${nRet} ${nRet === 1 ? "mensagem retida" : "mensagens retidas"} pelo filtro aguardando vocês aprovarem ou recusarem (marcadas abaixo).</p>` : "";
     const aj = dados.ajustes || [];
     $("#lista-ajustes").innerHTML = aj.map((a) => `<li><span>${esc(a.descricao)} <small>· ${dataHora(a.criado_em)}</small></span><b>${brl(a.valor_centavos)}</b></li>`).join("");
   }
@@ -107,6 +113,12 @@
     catch (e2) { err.hidden = false; err.textContent = e2.message; }
   });
 
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("#aba-lua [data-mod]"); if (!b) return;
+    b.disabled = true;
+    try { await api("/api/admin/moderar", { method: "POST", body: JSON.stringify({ tabela: b.dataset.mod, id: b.dataset.id, status: b.dataset.st }) }); await carregar(); }
+    catch (err) { alert(err.message); b.disabled = false; }
+  });
   $("#lista-msg-lua").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-ocmsg]"); if (!b) return;
     b.disabled = true;

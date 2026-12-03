@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS recados (
   mensagem   TEXT NOT NULL,
   publico    INTEGER NOT NULL DEFAULT 1,
   oculto     INTEGER NOT NULL DEFAULT 0,
+  moderacao  TEXT NOT NULL DEFAULT 'ok',   -- ok | pendente (filtro de teor negativo) | recusada
+  motivo     TEXT,
   criado_em  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_recados_mural ON recados(publico, oculto, criado_em);

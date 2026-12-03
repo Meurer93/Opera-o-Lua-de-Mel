@@ -59,3 +59,5 @@
 .tabela-mini td,.tabela-mini th{padding:6px 8px;border-bottom:1px solid #b8956233;text-align:left;vertical-align:top}
 .ok-txt{color:var(--oliva-esc);font-weight:700}.ruim-txt{color:var(--vinho);font-weight:700}
 .acoes-c .btn,.acoes-dir .btn{width:auto}
+.selo-c.pend-mod{background:#fbe3d6;color:#8a3a1a}
+.aviso-ret{margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#fbe3d6;color:#8a3a1a;font-weight:700;font-size:14.5px}

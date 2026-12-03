@@ -58,7 +58,7 @@ const vars = { EFI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, EFI_CLIENT_ID: "ci
 writeFileSync(".dev.vars", Object.entries(vars).map(([k, v]) => `${k}=${v}`).join("\n"));
 
 // Cópia da configuração sem o certificado mTLS (que só existe no Cloudflare real).
-writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, "") +
+writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, "").replace(/\[ai\][^\[]*/s, "") +
   '\n[[r2_buckets]]\nbinding = "FOTOS"\nbucket_name = "fotos-teste"\n\n[[send_email]]\nname = "EMAIL"\n');
 const run = (args) => new Promise((res, rej) => { const p = spawn("npx", ["wrangler", ...args], { stdio: "inherit" }); p.on("exit", (c) => (c ? rej(new Error("falhou " + args.join(" "))) : res())); });
 await run(["d1", "execute", "lua-de-mel", "--config", "wrangler.test.toml", "--local", "--persist-to", persist, "--file", "schema.sql"]);
@@ -155,13 +155,31 @@ try {
   await api("/api/admin/mensagem/ocultar", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ id: idMsg }) });
   ok(!(await api("/api/mural")).d.mensagens.some((m) => m.nome === "Primo Léo") && r.d.mensagens.length === 3, "casal esconde mensagem sem Pix; painel lista todas");
 
+  // ---- filtro de mensagens negativas (sem IA no teste local: só a lista de palavras)
+  const AH = { Authorization: "Bearer adm", "content-type": "application/json" };
+  await api("/api/mensagem", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nome: "Anônimo", mensagem: "Esse noivo é um 0tário", publico: true }) });
+  r = await api("/api/mural");
+  ok(!r.d.mensagens.some((m) => m.nome === "Anônimo"), "mensagem com ofensa fica retida (não vai ao mural)");
+  r = await api("/api/admin/pagamentos", { headers: AH });
+  const retida = r.d.mensagens.find((m) => m.nome === "Anônimo");
+  ok(retida && retida.moderacao === "pendente" && /otario/.test(retida.motivo), "painel mostra a mensagem retida e o motivo");
+  await api("/api/admin/moderar", { method: "POST", headers: AH, body: JSON.stringify({ tabela: "lua", id: retida.id, status: "ok" }) });
+  ok((await api("/api/mural")).d.mensagens.some((m) => m.nome === "Anônimo"), "casal aprova e a mensagem aparece");
+  const pxNeg = await criar({ valor: 5, nome: "Fulano", mensagem: "Dou 6 meses pra esse casamento", publico: true });
+  pagar(pxNeg.d.txid, "E0000NEG01", "5.00");
+  await fetch(`http://127.0.0.1:${API_PORT}/api/webhook/efi?hmac=segredo-hmac&ignorar=`, { method: "POST", body: JSON.stringify({ pix: [{ txid: pxNeg.d.txid }] }) });
+  await new Promise((r) => setTimeout(r, 1500));
+  ok(!(await api("/api/mural")).d.mensagens.some((m) => m.nome === "Fulano"), "Pix com mensagem negativa: dinheiro conta, mensagem fica retida");
+  r = await api("/api/admin/pagamentos", { headers: AH });
+  ok(r.d.pagamentos.some((p) => p.txid === pxNeg.d.txid && p.moderacao === "pendente"), "painel marca o Pix com mensagem retida");
+
   r = await api("/api/admin/pagamentos");
   ok(r.s === 401, "rota admin exige token");
   r = await api("/api/admin/pagamentos", { headers: { Authorization: "Bearer adm" } });
-  ok(r.s === 200 && r.d.pagamentos.length === 6 && r.d.pagamentos.some((p) => p.nome === "Tia bAna/b") && r.d.pagamentos.some((p) => p.nome === "Tio Zé" && p.publico === 0), "histórico completo para o admin (inclui mensagens privadas) e texto saneado");
+  ok(r.s === 200 && r.d.pagamentos.length === 7 && r.d.pagamentos.some((p) => p.nome === "Tia bAna/b") && r.d.pagamentos.some((p) => p.nome === "Tio Zé" && p.publico === 0), "histórico completo para o admin (inclui mensagens privadas) e texto saneado");
 
   r = await api("/api/admin/ajuste", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ valor: 300, descricao: "Presente em dinheiro na festa" }) });
-  ok(r.s === 200 && r.d.total.centavos === 136050, "ajuste manual soma no total");
+  ok(r.s === 200 && r.d.total.centavos === 136550, "ajuste manual soma no total");
   ok(tokenCalls === 1, `token OAuth reutilizado (chamadas: ${tokenCalls})`);
 
   // ================= CASAMENTO =================
@@ -265,6 +283,16 @@ try {
   ok(r.d.recados.length === 4 && r.d.presentes.some((x) => x.mensagem === "Para a geladeira!"), "painel junta recados e mensagens dos presentes");
   await post("/api/admin/casamento/recado/ocultar", { id: r.d.recados.find((x) => x.nome === "Tia Ana").id }, A);
   ok((await api(`/api/recados?c=${cod}`)).d.recados.length === 2, "casal pode esconder recado do mural");
+
+  // filtro no mural de recados
+  await post("/api/recados", { c: cod, nome: "Primo", mensagem: "Pedir dinheiro é muita cara de pau" });
+  r = await api(`/api/recados?c=${cod}`);
+  ok(!r.d.recados.some((x) => x.nome === "Primo"), "recado negativo fica retido no mural do convite");
+  r = await api("/api/admin/casamento/mensagens", { headers: A });
+  const recRetido = r.d.recados.find((x) => x.nome === "Primo");
+  ok(recRetido && recRetido.moderacao === "pendente", "painel do casamento mostra recado retido");
+  await post("/api/admin/moderar", { tabela: "recado", id: recRetido.id, status: "ok" }, A);
+  ok((await api(`/api/recados?c=${cod}`)).d.recados.some((x) => x.nome === "Primo"), "casal aprova recado retido");
 
   // ---- fotos
   const jpg = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 255, 217]);

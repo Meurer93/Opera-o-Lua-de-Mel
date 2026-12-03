@@ -294,7 +294,7 @@
     const r = msgs.recados, p = msgs.presentes;
     $("#aba-mensagens").innerHTML = `
       <div class="resumo">
-        <div class="card-num"><span class="rotulo">Recados no mural</span><b>${r.filter((x) => x.publico && !x.oculto).length}</b></div>
+        <div class="card-num"><span class="rotulo">Recados no mural</span><b>${r.filter((x) => x.publico && !x.oculto && x.moderacao === "ok").length}</b>${r.some((x) => x.moderacao === "pendente") ? `<small class="ruim-txt">${r.filter((x) => x.moderacao === "pendente").length} aguardando aprovação</small>` : ""}</div>
         <div class="card-num"><span class="rotulo">Só para vocês</span><b>${r.filter((x) => !x.publico).length}</b></div>
         <div class="card-num"><span class="rotulo">Com presentes</span><b>${p.length}</b></div>
         <div class="card-num"><span class="rotulo">Total</span><b>${r.length + p.length}</b></div>
@@ -303,10 +303,10 @@
       <section class="cartao-painel"><h2>Mural de recados</h2>
         <p>Recados com “mural” aparecem para os convidados (só quem tem link de convite). Vocês podem esconder qualquer um.</p>
         <div class="lista-contrib">${r.length ? r.map((x) => `<article class="contrib">
-          <div class="topo-c"><span class="nome">${esc(x.nome)}</span>${!x.publico ? `<span class="selo-c priv">Só para vocês</span>` : x.oculto ? `<span class="selo-c oculto">Escondido</span>` : `<span class="selo-c pub">No mural</span>`}</div>
+          <div class="topo-c"><span class="nome">${esc(x.nome)}</span>${!x.publico ? `<span class="selo-c priv">Só para vocês</span>` : x.moderacao === "pendente" ? `<span class="selo-c pend-mod">⚠ Aguardando aprovação${x.motivo ? ` · ${esc(x.motivo)}` : ""}</span>` : x.moderacao === "recusada" ? `<span class="selo-c oculto">Recusada</span>` : x.oculto ? `<span class="selo-c oculto">Escondido</span>` : `<span class="selo-c pub">No mural</span>`}</div>
           <div class="meta-c">${esc(x.familia || "")} · ${dt(x.criado_em)}</div>
           <p class="msg">${esc(x.mensagem)}</p>
-          ${x.publico ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-rec="${x.id}" data-oc="${x.oculto ? "0" : "1"}">${x.oculto ? "Mostrar no mural" : "Esconder do mural"}</button></div>` : ""}
+          ${x.publico && x.moderacao === "pendente" ? `<div class="rodape-c"><span></span><span class="acoes-c"><button class="btn btn-peq btn-vinho" type="button" data-modrec="${x.id}" data-st="ok">Aprovar</button><button class="btn btn-peq btn-claro" type="button" data-modrec="${x.id}" data-st="recusada">Recusar</button></span></div>` : x.publico && x.moderacao !== "recusada" ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-rec="${x.id}" data-oc="${x.oculto ? "0" : "1"}">${x.oculto ? "Mostrar no mural" : "Esconder do mural"}</button></div>` : ""}
         </article>`).join("") : `<div class="vazio-p">Nenhum recado ainda.</div>`}</div></section>
       <section class="cartao-painel"><h2>Mensagens junto com presentes</h2><p>Privadas — nunca aparecem no mural.</p>
         <div class="lista-contrib">${p.length ? p.map((x) => `<article class="contrib"><div class="topo-c"><span class="nome">${esc(x.nome || x.familia)}</span><span class="selo-c priv">${esc(x.item_nome)}</span></div>
@@ -314,6 +314,10 @@
   }
   $("#aba-mensagens").addEventListener("click", async (e) => {
     const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.modrec) {
+      try { await api("/api/admin/moderar", { tabela: "recado", id: +t.dataset.modrec, status: t.dataset.st }); await carregarMensagens(); } catch (err) { alert(err.message); }
+      return;
+    }
     if (t.dataset.rec) {
       try { await api("/api/admin/casamento/recado/ocultar", { id: +t.dataset.rec, oculto: t.dataset.oc === "1" }); await carregarMensagens(); } catch (err) { alert(err.message); }
     }
