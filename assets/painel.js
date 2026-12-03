@@ -52,6 +52,13 @@
         <div class="rodape-c"><span>${selo}${dev}</span>${botao}</div>
       </article>`;
     }).join("") : `<div class="vazio-p">Nenhuma contribuição neste filtro ainda.</div>`;
+    const ms = dados.mensagens || [];
+    $("#lista-msg-lua").innerHTML = ms.length ? ms.map((m) => `<article class="contrib">
+      <div class="topo-c"><span class="nome">${esc(m.nome)}</span>${!m.publico ? `<span class="selo-c priv">Só vocês</span>` : m.oculto ? `<span class="selo-c oculto">Oculto do mural</span>` : `<span class="selo-c pub">No mural</span>`}</div>
+      <div class="meta-c">${dataHora(m.criado_em)} · ${m.origem === "painel" ? "lançada no painel" : "enviada pelo site"} · sem Pix</div>
+      <p class="msg">${esc(m.mensagem)}</p>
+      ${m.publico ? `<div class="rodape-c"><span></span><button class="btn btn-peq btn-claro" type="button" data-ocmsg="${m.id}" data-valor="${m.oculto ? "false" : "true"}">${m.oculto ? "Mostrar no mural" : "Ocultar do mural"}</button></div>` : ""}
+    </article>`).join("") : `<div class="vazio-p">Nenhuma mensagem sem Pix ainda.</div>`;
     const aj = dados.ajustes || [];
     $("#lista-ajustes").innerHTML = aj.map((a) => `<li><span>${esc(a.descricao)} <small>· ${dataHora(a.criado_em)}</small></span><b>${brl(a.valor_centavos)}</b></li>`).join("");
   }
@@ -98,6 +105,25 @@
     if (!confirm(`Lançar ajuste de ${brl(Math.round(valor * 100))} — "${descricao}"? Isso altera o total exibido no site.`)) return;
     try { await api("/api/admin/ajuste", { method: "POST", body: JSON.stringify({ valor, descricao }) }); $("#form-ajuste").reset(); await carregar(); }
     catch (e2) { err.hidden = false; err.textContent = e2.message; }
+  });
+
+  $("#lista-msg-lua").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ocmsg]"); if (!b) return;
+    b.disabled = true;
+    try { await api("/api/admin/mensagem/ocultar", { method: "POST", body: JSON.stringify({ id: +b.dataset.ocmsg, oculto: b.dataset.valor === "true" }) }); await carregar(); }
+    catch (err) { alert(err.message); b.disabled = false; }
+  });
+  $("#form-env").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = $("#erro-env"); err.hidden = true;
+    const valorTxt = $("#env-valor").value.trim();
+    const valor = valorTxt ? parseFloat(valorTxt.replace(/\./g, "").replace(",", ".")) : 0;
+    if (valorTxt && !(valor > 0)) { err.hidden = false; err.textContent = "Valor inválido (deixe vazio para só a mensagem)."; return; }
+    if (valor && !confirm(`Lançar também ${brl(Math.round(valor * 100))} no total? O carrinho vai andar.`)) return;
+    try {
+      await api("/api/admin/mensagem", { method: "POST", body: JSON.stringify({ nome: $("#env-nome").value, mensagem: $("#env-msg").value, valor, publico: $("#env-pub").value === "1" }) });
+      $("#form-env").reset(); await carregar();
+    } catch (e2) { err.hidden = false; err.textContent = e2.message; }
   });
 
   if (token) carregar(); else mostrar(false);

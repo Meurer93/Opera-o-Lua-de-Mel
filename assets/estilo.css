@@ -293,3 +293,14 @@ footer.rodape .ramo{margin:0 auto 8px}
 /* área de toque maior e invisível em volta da Flor */
 .gatinha:before{content:"";position:absolute;left:-22px;right:-22px;top:-26px;bottom:35%}
 .chegada.final .faixa{bottom:64%}
+
+/* mensagem sem Pix */
+.msg-lua{max-width:560px;margin:22px max(16px, calc((100% - 560px) / 2)) 0;padding:18px 16px;background:var(--marfim);border:1px solid #b8956288;border-radius:var(--raio);box-shadow:var(--sombra);display:grid;gap:4px}
+.msg-lua h4{font-family:var(--f-titulo);color:var(--vinho);font-size:24px;margin:0}
+.msg-lua p{margin:0 0 6px;color:var(--suave);font-size:14.5px}
+.msg-lua p small{display:block;margin-top:4px}
+.msg-lua textarea{min-height:90px}
+.ml-opcoes{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 10px;font-size:14.5px}
+.ml-opcoes label{display:flex;gap:6px;align-items:center}
+.ml-opcoes input{accent-color:var(--vinho)}
+.ml-ok{color:var(--oliva-esc);font-weight:700;text-align:center}

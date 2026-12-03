@@ -385,6 +385,31 @@
     box.innerHTML = lista.map((m) => `<blockquote class="recado">${m.mensagem ? `<p>${esc(m.mensagem)}</p>` : ""}<footer>${esc(m.nome)}<time datetime="${esc(m.data)}">${fmtData(m.data)}</time></footer></blockquote>`).join("");
   }
 
+  // ------------------------------------------------------------ mensagem sem Pix (caixinha, envelope, carinho)
+  $("#form-msg-lua").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#ml-erro"), okm = $("#ml-ok"), btn = e.target.querySelector("button[type=submit]");
+    err.hidden = true; okm.hidden = true;
+    const nome = $("#ml-nome").value.trim(), mensagem = $("#ml-msg").value.trim();
+    if (!nome || !mensagem) { err.hidden = false; err.textContent = "Escreva seu nome e sua mensagem."; return; }
+    if (!API) { err.hidden = false; err.textContent = "Mensagens indisponíveis no momento."; return; }
+    btn.disabled = true;
+    try {
+      const r = await fetch(`${API}/api/mensagem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nome, mensagem, publico: e.target.querySelector("input[name=ml-pub]:checked").value === "1" }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.mensagem || "Não foi possível enviar agora.");
+      e.target.reset(); okm.hidden = false; carregarMural();
+    } catch (x) { err.hidden = false; err.textContent = x.message; }
+    btn.disabled = false;
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-so-mensagem]"); if (!a) return;
+    e.preventDefault();
+    const dlg = $("#modal-pix"); if (dlg.open) dlg.close();
+    mostrarAba("agradecimento");
+    setTimeout(() => { $("#form-msg-lua").scrollIntoView({ behavior: "smooth", block: "start" }); $("#ml-nome").focus({ preventScroll: true }); }, 60);
+  });
+
   // ------------------------------------------------------------ abas
   const abas = $$(".aba"), mapa = { jornada: "aba-jornada", fotos: "aba-fotos", agradecimento: "aba-agradecimento" };
   let fotosCarregadas = false;

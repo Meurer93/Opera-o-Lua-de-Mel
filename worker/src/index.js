@@ -254,11 +254,29 @@ async function rotaMural(env) {
         AND (p.valor_centavos - p.devolvido_centavos) > 0
       GROUP BY c.txid ORDER BY horario DESC LIMIT 300`
   ).all();
+  // Mensagens sem Pix (caixinha/envelopes/site): aparecem no mural, mas não mexem no total.
+  const s = await env.DB.prepare("SELECT nome, mensagem, criado_em AS horario FROM mensagens_lua WHERE publico = 1 AND oculto = 0 ORDER BY id DESC LIMIT 300").all();
+  const todas = [...r.results, ...s.results].sort((a, b) => String(b.horario).localeCompare(String(a.horario)));
   return json(
-    { mensagens: r.results.map((m) => ({ nome: m.nome, mensagem: m.mensagem || null, data: String(m.horario).slice(0, 10) })) },
+    { mensagens: todas.map((m) => ({ nome: m.nome, mensagem: m.mensagem || null, data: String(m.horario).slice(0, 10) })) },
     200,
     { "Cache-Control": "public, max-age=30" }
   );
+}
+
+/** Mensagem para a lua de mel sem Pix. Não altera o total. */
+async function rotaMensagemLua(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const nome = limparTexto(b.nome, 60);
+  const mensagem = limparTexto(b.mensagem, 500);
+  if (!nome || !mensagem) return json({ erro: "dados_invalidos", mensagem: "Escreva seu nome e sua mensagem." }, 400);
+  const ipHash = await hashIp(req, env);
+  const desde = new Date(Date.now() - 3600 * 1000).toISOString();
+  const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM mensagens_lua WHERE ip_hash = ? AND criado_em > ?").bind(ipHash, desde).first();
+  if ((rec?.n || 0) >= 6) return json({ erro: "muitas_mensagens", mensagem: "Muitas mensagens em pouco tempo — tente mais tarde." }, 429);
+  await env.DB.prepare("INSERT INTO mensagens_lua (nome, mensagem, publico, origem, ip_hash, criado_em) VALUES (?, ?, ?, 'site', ?, ?)")
+    .bind(nome, mensagem, b.publico === false ? 0 : 1, ipHash, agoraISO()).run();
+  return json({ ok: true });
 }
 
 async function rotaTotal(env) {
@@ -389,7 +407,8 @@ async function rotaAdmin(req, env, url) {
        FROM pagamentos p LEFT JOIN cobrancas c ON c.txid = p.txid WHERE COALESCE(c.tipo, 'lua') = 'lua' ORDER BY p.horario DESC LIMIT 500`
     ).all();
     const aj = await env.DB.prepare("SELECT * FROM ajustes ORDER BY id DESC").all();
-    return json({ total: await totalArrecadado(env), pagamentos: pag.results, ajustes: aj.results });
+    const msg = await env.DB.prepare("SELECT * FROM mensagens_lua ORDER BY id DESC LIMIT 500").all();
+    return json({ total: await totalArrecadado(env), pagamentos: pag.results, ajustes: aj.results, mensagens: msg.results });
   }
   if (p === "/api/admin/eventos" && req.method === "GET") {
     const ev = await env.DB.prepare("SELECT * FROM eventos ORDER BY id DESC LIMIT 200").all();
@@ -402,6 +421,21 @@ async function rotaAdmin(req, env, url) {
     if (!Number.isFinite(c) || c === 0 || !d) return json({ erro: "dados_invalidos" }, 400);
     await env.DB.prepare("INSERT INTO ajustes (valor_centavos, descricao, criado_em) VALUES (?, ?, ?)").bind(c, d, agoraISO()).run();
     return json({ ok: true, total: await totalArrecadado(env) });
+  }
+  if (p === "/api/admin/mensagem" && req.method === "POST") {
+    // Envelope/caixinha digitado pelo casal. O valor (opcional) vira um ajuste separado.
+    const b = await req.json().catch(() => ({}));
+    const nome = limparTexto(b.nome, 60), mensagem = limparTexto(b.mensagem, 500);
+    if (!nome || !mensagem) return json({ erro: "dados_invalidos", mensagem: "Informe nome e mensagem." }, 400);
+    await env.DB.prepare("INSERT INTO mensagens_lua (nome, mensagem, publico, origem, criado_em) VALUES (?, ?, ?, 'painel', ?)").bind(nome, mensagem, b.publico === false ? 0 : 1, agoraISO()).run();
+    const c = Math.round(Number(b.valor || 0) * 100);
+    if (Number.isFinite(c) && c > 0) await env.DB.prepare("INSERT INTO ajustes (valor_centavos, descricao, criado_em) VALUES (?, ?, ?)").bind(c, `Caixinha/envelope: ${nome}`, agoraISO()).run();
+    return json({ ok: true, total: await totalArrecadado(env) });
+  }
+  if (p === "/api/admin/mensagem/ocultar" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const r = await env.DB.prepare("UPDATE mensagens_lua SET oculto = ? WHERE id = ?").bind(b.oculto === false ? 0 : 1, parseInt(b.id, 10)).run();
+    return json({ ok: r.meta.changes === 1 });
   }
   if (p === "/api/admin/ocultar" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
@@ -479,6 +513,7 @@ export default {
       if (p === "/api/total" && req.method === "GET") res = await rotaTotal(env);
       else if (p === "/api/mural" && req.method === "GET") res = await rotaMural(env);
       else if (p === "/api/pix" && req.method === "POST") res = await rotaCriarPix(req, env, ctx);
+      else if (p === "/api/mensagem" && req.method === "POST") res = await rotaMensagemLua(req, env);
       else if (p.startsWith("/api/pix/") && req.method === "GET") res = await rotaStatusPix(env, p.slice(9), ctx);
       else if (p.startsWith("/api/webhook/efi") && req.method === "POST") return await rotaWebhook(req, env, ctx);
       else if (p.startsWith("/api/admin/") && !p.startsWith("/api/admin/casamento/")) res = await rotaAdmin(req, env, url);

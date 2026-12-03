@@ -140,6 +140,21 @@ try {
   r = await api("/api/admin/ocultar", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ txid: mPub.d.txid }) });
   ok(r.d.ok && (await api("/api/mural")).d.mensagens.length === 0, "admin consegue ocultar mensagem do mural");
 
+  // ---- mensagens sem Pix (caixinha da festa)
+  const totalAntesMsg = (await api("/api/total")).d.totalCentavos;
+  r = await api("/api/mensagem", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nome: "Primo Léo", mensagem: "Coloquei 50 reais na caixinha!", publico: true }) });
+  ok(r.s === 200, "deixa mensagem sem Pix");
+  await api("/api/mensagem", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nome: "Vizinha", mensagem: "Só para vocês", publico: false }) });
+  ok((await api("/api/total")).d.totalCentavos === totalAntesMsg, "mensagem sem Pix NÃO faz o carrinho andar");
+  r = await api("/api/mural");
+  ok(r.d.mensagens.some((m) => m.nome === "Primo Léo") && !r.d.mensagens.some((m) => m.nome === "Vizinha"), "mural mostra mensagem pública sem Pix e esconde a privada");
+  r = await api("/api/admin/mensagem", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ nome: "Tia Rosa", mensagem: "Envelope da festa", publico: true, valor: 0 }) });
+  ok(r.s === 200 && r.d.total.centavos === totalAntesMsg, "casal lança envelope pelo painel sem mexer no total");
+  r = await api("/api/admin/pagamentos", { headers: { Authorization: "Bearer adm" } });
+  const idMsg = r.d.mensagens.find((m) => m.nome === "Primo Léo").id;
+  await api("/api/admin/mensagem/ocultar", { method: "POST", headers: { Authorization: "Bearer adm", "content-type": "application/json" }, body: JSON.stringify({ id: idMsg }) });
+  ok(!(await api("/api/mural")).d.mensagens.some((m) => m.nome === "Primo Léo") && r.d.mensagens.length === 3, "casal esconde mensagem sem Pix; painel lista todas");
+
   r = await api("/api/admin/pagamentos");
   ok(r.s === 401, "rota admin exige token");
   r = await api("/api/admin/pagamentos", { headers: { Authorization: "Bearer adm" } });

@@ -73,6 +73,20 @@
     <div id="lista" class="lista-contrib" aria-live="polite"></div>
 
     <section class="cartao-painel">
+      <h2>Mensagens sem Pix (caixinha, envelopes, site)</h2>
+      <p>Digite aqui os envelopes da festa. A mensagem vai para o mural (ou fica só para vocês). <b>O valor é opcional</b>: se preencher, vira um ajuste e o carrinho anda; se deixar vazio, só a mensagem é registrada.</p>
+      <form id="form-env" class="ajuste" style="grid-template-columns:1fr">
+        <label class="campo"><span>Nome</span><input id="env-nome" maxlength="60" required></label>
+        <label class="campo"><span>Mensagem</span><input id="env-msg" maxlength="500" required></label>
+        <label class="campo"><span>Valor do envelope em R$ (opcional)</span><input id="env-valor" inputmode="decimal" placeholder="deixe vazio se não quiser lançar valor"></label>
+        <label class="campo"><span>Quem vê</span><select id="env-pub" style="width:100%;padding:11px 12px;border:1px solid #b8956288;border-radius:12px;background:#fff;font-size:16px"><option value="1">Mural público</option><option value="0">Só nós dois</option></select></label>
+        <button class="btn btn-vinho" type="submit">Lançar mensagem</button>
+      </form>
+      <p class="erro" id="erro-env" hidden></p>
+      <div id="lista-msg-lua" class="lista-contrib" style="margin-top:10px"></div>
+    </section>
+
+    <section class="cartao-painel">
       <h2>Ajuste manual</h2>
       <p>Para presentes recebidos fora do site (dinheiro, Pix direto na chave) ou para corrigir o total. Use valor negativo para descontar. O ajuste soma na barra do site.</p>
       <form id="form-ajuste" class="ajuste">
@@ -90,7 +104,7 @@
 <footer class="rodape"><a href="./">← Voltar ao site</a></footer>
 
 <script src="assets/config.js?v=10"></script>
-<script src="assets/painel.js?v=1"></script>
+<script src="assets/painel.js?v=2"></script>
 <script src="assets/painel-casamento.js?v=2"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Great+Vibes&family=Nunito+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="carro.webp">
-<link rel="stylesheet" href="assets/estilo.css?v=21">
+<link rel="stylesheet" href="assets/estilo.css?v=22">
 </head>
 <body>
 <header class="topo">
@@ -122,6 +122,19 @@
       <h3 class="titulo-secao" id="mural-titulo"><small>quem fez parte</small>Mural de carinho</h3>
       <p class="subtitulo">Nomes e mensagens de quem escolheu aparecer aqui. Cada um é uma parte da nossa estrada.</p>
       <div class="mural-lista" id="mural-lista"></div>
+      <form class="msg-lua" id="form-msg-lua">
+        <h4>Deixe só uma mensagem</h4>
+        <p>Colocou dinheiro na caixinha da festa, mandou um envelope ou só quer mandar carinho? Escreva aqui. <small>A mensagem não move o carrinho — os valores são lançados pelos noivos.</small></p>
+        <label class="campo"><span>Seu nome</span><input id="ml-nome" maxlength="60" autocomplete="name" required></label>
+        <label class="campo"><span>Mensagem</span><textarea id="ml-msg" maxlength="500" required></textarea></label>
+        <div class="ml-opcoes" role="radiogroup" aria-label="Quem pode ver">
+          <label><input type="radio" name="ml-pub" value="1" checked> Mostrar no mural</label>
+          <label><input type="radio" name="ml-pub" value="0"> Só para André e Érika</label>
+        </div>
+        <p class="erro" id="ml-erro" hidden></p>
+        <button class="btn btn-oliva" type="submit">Enviar mensagem</button>
+        <p class="ml-ok" id="ml-ok" hidden>Mensagem enviada! Obrigado pelo carinho. ♡</p>
+      </form>
     </section>
     <p style="text-align:center;margin-top:18px"><button class="btn btn-vinho" style="width:auto" type="button" data-abrir-pix>♡ Quero contribuir</button></p>
   </section>
@@ -186,6 +199,7 @@
     <p class="erro" id="pix-erro" hidden></p>
     <button class="btn btn-pix" type="button" id="pix-gerar">Gerar Pix</button>
     <p class="aviso">O QR Code é gerado na hora pela Efí. O valor só entra na barra depois que o pagamento é confirmado.</p>
+    <p class="aviso"><a href="#form-msg-lua" data-so-mensagem>Só quero deixar uma mensagem (sem Pix)</a></p>
   </div>
   <div class="corpo" id="pix-passo-2" hidden>
     <h2>Pix de <span id="pix-valor-txt"></span></h2>
@@ -213,6 +227,6 @@
 
 <script src="assets/config.js?v=21"></script>
 <script src="assets/experiences/destinos.js?v=21"></script>
-<script src="assets/app.js?v=21"></script>
+<script src="assets/app.js?v=22"></script>
 </body>
 </html>
