@@ -431,6 +431,13 @@ async function rotaFotoEnviar(req, env, h) {
   if ((rec?.n || 0) >= FOTOS_POR_IP_HORA) return h.json({ erro: "muitas_fotos", mensagem: "Muitas fotos em pouco tempo — tente daqui a pouco." }, 429);
   const dados = await req.arrayBuffer();
   if (!dados.byteLength || dados.byteLength > MAX_FOTO_BYTES) return h.json({ erro: "muito_grande" }, 413);
+  // Teto de espaço total: fica abaixo dos 10 GB grátis do R2 (custo zero garantido pelo próprio site).
+  const limiteBytes = (parseFloat(env.FOTOS_LIMITE_GB) || 8) * 1024 ** 3;
+  const usado = await env.DB.prepare("SELECT COALESCE(SUM(tamanho), 0) AS b FROM fotos").first();
+  if ((usado?.b || 0) + dados.byteLength > limiteBytes) {
+    await h.registrarEvento(env, "fotos_espaco_esgotado", String(usado?.b || 0)).catch(() => {});
+    return h.json({ erro: "espaco_esgotado", mensagem: "O álbum atingiu o limite de espaço. Mandem as fotos direto para os noivos pelo WhatsApp. ♡" }, 507);
+  }
   const id = crypto.randomUUID().replace(/-/g, "");
   let nome = null;
   try { nome = h.limparTexto(decodeURIComponent(req.headers.get("x-nome") || ""), 60); } catch (_) {}

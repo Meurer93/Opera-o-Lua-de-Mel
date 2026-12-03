@@ -58,7 +58,7 @@ const vars = { EFI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, EFI_CLIENT_ID: "ci
 writeFileSync(".dev.vars", Object.entries(vars).map(([k, v]) => `${k}=${v}`).join("\n"));
 
 // Cópia da configuração sem o certificado mTLS (que só existe no Cloudflare real).
-writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, "").replace(/\[ai\][^\[]*/s, "") +
+writeFileSync("wrangler.test.toml", readFileSync("wrangler.toml", "utf8").replace(/\[\[mtls_certificates\]\][^\[]*/s, "").replace(/\[ai\][^\[]*/s, "").replace(/\[\[r2_buckets\]\][^\[]*/s, "") +
   '\n[[r2_buckets]]\nbinding = "FOTOS"\nbucket_name = "fotos-teste"\n\n[[send_email]]\nname = "EMAIL"\n');
 const run = (args) => new Promise((res, rej) => { const p = spawn("npx", ["wrangler", ...args], { stdio: "inherit" }); p.on("exit", (c) => (c ? rej(new Error("falhou " + args.join(" "))) : res())); });
 await run(["d1", "execute", "lua-de-mel", "--config", "wrangler.test.toml", "--local", "--persist-to", persist, "--file", "schema.sql"]);

@@ -13,6 +13,11 @@ crons = ["*/5 * * * *"]
 [ai]
 binding = "AI"
 
+# Fotos dos convidados (R2). Teto de espaço: variável FOTOS_LIMITE_GB (padrão 8 GB, abaixo dos 10 GB grátis).
+[[r2_buckets]]
+binding = "FOTOS"
+bucket_name = "lua-de-mel-fotos"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "lua-de-mel"
