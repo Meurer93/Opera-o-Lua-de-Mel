@@ -415,7 +415,12 @@ async function rotaAdmin(req, env, url) {
     ).all();
     const aj = await env.DB.prepare("SELECT * FROM ajustes ORDER BY id DESC").all();
     const msg = await env.DB.prepare("SELECT * FROM mensagens_lua ORDER BY id DESC LIMIT 500").all();
-    return json({ total: await totalArrecadado(env), pagamentos: pag.results, ajustes: aj.results, mensagens: msg.results });
+    // Saúde do filtro de IA: erros nas últimas 48h (ex.: modelo descontinuado pela Cloudflare).
+    const desdeIa = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+    const ia = await env.DB.prepare("SELECT COUNT(*) AS erros, MAX(criado_em) AS ultimo FROM eventos WHERE tipo = 'erro_ia_moderacao' AND criado_em > ?").bind(desdeIa).first();
+    const iaDet = ia?.erros ? await env.DB.prepare("SELECT detalhe FROM eventos WHERE tipo = 'erro_ia_moderacao' ORDER BY id DESC LIMIT 1").first() : null;
+    return json({ total: await totalArrecadado(env), pagamentos: pag.results, ajustes: aj.results, mensagens: msg.results,
+      filtro_ia: { erros_48h: ia?.erros || 0, ultimo_erro: ia?.ultimo || null, detalhe: iaDet?.detalhe || null } });
   }
   if (p === "/api/admin/eventos" && req.method === "GET") {
     const ev = await env.DB.prepare("SELECT * FROM eventos ORDER BY id DESC LIMIT 200").all();

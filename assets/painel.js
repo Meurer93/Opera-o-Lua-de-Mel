@@ -64,7 +64,9 @@
     const nRet = ps.filter((p) => p.publico && p.nome && (p.moderacao === "pendente" || p.moderacao === "analisando")).length + ms.filter((m) => m.publico && m.moderacao === "pendente").length;
     let av = $("#aviso-retidas");
     if (!av) { av = document.createElement("div"); av.id = "aviso-retidas"; $(".resumo").after(av); }
-    av.innerHTML = nRet ? `<p class="aviso-ret">⚠ ${nRet} ${nRet === 1 ? "mensagem retida" : "mensagens retidas"} pelo filtro aguardando vocês aprovarem ou recusarem (marcadas abaixo).</p>` : "";
+    const fia = dados.filtro_ia || {};
+    const avIa = fia.erros_48h ? `<p class="aviso-ret aviso-ia">⚠ O filtro de IA das mensagens falhou ${fia.erros_48h === 1 ? "1 vez" : fia.erros_48h + " vezes"} nas últimas 48h (último: ${dataHora(fia.ultimo_erro)}). Enquanto isso, só a lista de palavras está filtrando — indiretas podem chegar ao mural. Confiram os murais e avisem quem cuida do site.${/deprecat/i.test(fia.detalhe || "") ? " Motivo provável: a Cloudflare descontinuou o modelo de IA." : ""}</p>` : "";
+    av.innerHTML = avIa + (nRet ? `<p class="aviso-ret">⚠ ${nRet} ${nRet === 1 ? "mensagem retida" : "mensagens retidas"} pelo filtro aguardando vocês aprovarem ou recusarem (marcadas abaixo).</p>` : "");
     const aj = dados.ajustes || [];
     $("#lista-ajustes").innerHTML = aj.map((a) => `<li><span>${esc(a.descricao)} <small>· ${dataHora(a.criado_em)}</small></span><b>${brl(a.valor_centavos)}</b></li>`).join("");
   }
